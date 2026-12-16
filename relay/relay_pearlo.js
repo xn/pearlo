@@ -5709,7 +5709,7 @@ var args = Args.create("pearlo", "This is a script for farming unblemished pearl
     // fills weapon/shirt/pants/all accessories, so gear alone lands well short.
     spookyresitems: Args.string({
       help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Set to none to disable; a blank saved setting means the default.",
-      default: "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder"
+      default: "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder, spooky sap"
     }),
     sleazeresitems: Args.string({
       help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Set to none to disable; a blank saved setting means the default.",

@@ -24027,7 +24027,7 @@ var args = Args.create("pearlo", "This is a script for farming unblemished pearl
     // fills weapon/shirt/pants/all accessories, so gear alone lands well short.
     spookyresitems: Args.string({
       help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Set to none to disable; a blank saved setting means the default.",
-      default: "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder"
+      default: "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder, spooky sap"
     }),
     sleazeresitems: Args.string({
       help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Set to none to disable; a blank saved setting means the default.",
@@ -26436,6 +26436,25 @@ var distExports = requireDist();
 var _templateObject$7, _templateObject2$7, _templateObject3$6, _templateObject4$5, _templateObject5$5, _templateObject6$5, _templateObject7$5, _templateObject8$5, _templateObject9$5, _templateObject0$5, _templateObject1$5, _templateObject10$5, _templateObject11$5, _templateObject12$5, _templateObject13$4, _templateObject14$4, _templateObject15$4, _templateObject16$4, _templateObject17$3, _templateObject18$3, _templateObject19$3, _templateObject20$3, _templateObject21$1, _templateObject22$1, _templateObject23, _templateObject24, _templateObject25, _templateObject26, _templateObject27, _templateObject28, _templateObject29, _templateObject30, _templateObject31, _templateObject32, _templateObject33, _templateObject34, _templateObject35, _templateObject36, _templateObject37, _templateObject38, _templateObject39, _templateObject40, _templateObject41, _templateObject42, _templateObject43, _templateObject44, _templateObject45, _templateObject46, _templateObject47, _templateObject48, _templateObject49, _templateObject50, _templateObject51, _templateObject52, _templateObject53, _templateObject54, _templateObject55, _templateObject56, _templateObject57, _templateObject58, _templateObject59, _templateObject60, _templateObject61, _templateObject62, _templateObject63, _templateObject64, _templateObject65, _templateObject66, _templateObject67, _templateObject68, _templateObject69, _templateObject70, _templateObject71;
 
 /**
+ * The effect a potion is used for: of everything it grants, the one giving the most of
+ * `modifier`, with that effect's own duration. Undefined when none gives any. Mafia's
+ * singular effectModifier only answers with the last effect listed, which hides a useful
+ * one listed earlier, and the singular duration belongs to that last effect too.
+ */
+function potionEffect(item, modifier) {
+  var durations = require$$0.numericsModifier(item, "Effect Duration");
+  var useful = require$$0.effectsModifier(item, "Effect").map((effect, i) => ({
+    effect,
+    duration: Math.max(1, durations[i] ?? 1),
+    gain: require$$0.numericModifier(effect, modifier)
+  })).filter(_ref => {
+    var gain = _ref.gain;
+    return gain > 0;
+  });
+  return useful.sort((a, b) => b.gain - a.gain)[0];
+}
+
+/**
  * Return true if we can possibly fuel the asdon to the required amount.
  */
 function asdonFualable(amount) {
@@ -26863,15 +26882,14 @@ function topUpFamiliarWeight(spec, worthIt, turnsFor) {
   try {
     for (_iterator.s(); !(_step = _iterator.n()).done;) {
       var it = _step.value;
-      var ef = require$$0.effectModifier(it, "Effect");
-      if (ef === $effect.none || have$1c(ef) || require$$0.itemAmount(it) === 0) continue;
-      var duration = Math.max(1, require$$0.numericModifier(it, "Effect Duration"));
-      var copies = Math.min(require$$0.itemAmount(it), Math.ceil(need / duration));
+      var granted = potionEffect(it, "Familiar Weight");
+      if (granted === undefined || have$1c(granted.effect) || require$$0.itemAmount(it) === 0) continue;
+      var copies = Math.min(require$$0.itemAmount(it), Math.ceil(need / granted.duration));
       if (copies <= 0) continue;
       planned.push({
         item: it,
         copies,
-        pounds: require$$0.numericModifier(ef, "Familiar Weight"),
+        pounds: granted.gain,
         value: copies * getSaleValue(it)
       });
     }
@@ -27098,9 +27116,8 @@ function coverageTurns(spec, turnsFor) {
 
 /** Converts a fight count to adventures, on the profit model's own arithmetic. */
 
-/** Copies of `item` this entry still needs for what the pearl has left to run. */
-function copiesWanted(spec, item, count, ratePct, turnsFor) {
-  var duration = Math.max(1, require$$0.numericModifier(item, "Effect Duration"));
+/** Copies lasting `duration` turns each that the pearl still needs to finish its run. */
+function copiesWanted(spec, duration, count, ratePct, turnsFor) {
   return Math.min(count, Math.ceil(coverageTurns(spec, turnsFor, ratePct) / duration));
 }
 function totalGain(spec, members) {
@@ -27121,22 +27138,25 @@ function totalGain(spec, members) {
 function executeResPlan(spec, plan, startRes, worthIt, turnsFor) {
   var zoneFailures = failedBuy.get(spec.key) ?? new Set();
   var ratePct = progressRatePct(plan.res);
-  var pending = plan.use.map(_ref6 => {
+  var pending = plan.use.flatMap(_ref6 => {
     var item = _ref6.item,
       count = _ref6.count,
       buyPrice = _ref6.buyPrice,
       saleValue = _ref6.saleValue;
-    return {
+    var granted = potionEffect(item, resModifierName(spec.key));
+    if (granted === undefined) return [];
+    var want = copiesWanted(spec, granted.duration, count, ratePct, turnsFor);
+    return [{
       item,
       buyPrice,
       saleValue,
-      effect: require$$0.effectModifier(item, "Effect"),
-      want: copiesWanted(spec, item, count, ratePct, turnsFor)
-    };
+      effect: granted.effect,
+      want
+    }];
   }).filter(_ref7 => {
     var effect = _ref7.effect,
       want = _ref7.want;
-    return effect !== $effect.none && !have$1c(effect) && want > 0;
+    return !have$1c(effect) && want > 0;
   });
   if (pending.length === 0) return;
   var affordable = _ref8 => {
@@ -27445,13 +27465,13 @@ function capeMode(spec) {
 }
 
 /**
- * The resistance objective, weighted so no tiebreaker can trade a resistance point away
- * below the cap. Overdrunk keeps weight 1: attack-only combat aborts unless the weapon
- * one-shots, so damage must stay able to outbid resistance there.
+ * The resistance objective, weighted so no regen tiebreaker can trade a resistance point
+ * away below the cap. Overdrunk shares the weight: at 1, Great Wolf's beastly trousers
+ * (-5 res, +50% weapon damage) outscored the resistance they cost (issue #25). Large
+ * weapon-damage bonuses can still outbid a point there.
  */
-function pearlResObjective(spec, overdrunk) {
-  var weight = overdrunk ? 1 : PEARL_RES_WEIGHT;
-  return "".concat(weight, " ").concat(spec.key, " res ").concat(PEARL_RES_CAP + PEARL_RES_HEADROOM, " max");
+function pearlResObjective(spec) {
+  return "".concat(PEARL_RES_WEIGHT, " ").concat(spec.key, " res ").concat(PEARL_RES_CAP + PEARL_RES_HEADROOM, " max");
 }
 
 /**
@@ -27722,7 +27742,7 @@ function buildPearlOutfit(spec, familiarMode) {
   // class matched to the better attack stat) only applies when NO weapon is forced —
   // it could contradict the configured drunkweapon's class and fail every combination.
   var weaponForced = overdrunk && (organEquip.includes($item(_templateObject12$2 || (_templateObject12$2 = _taggedTemplateLiteral(["angelbone totem"])))) || have$1c(args.major.drunkweapon));
-  var baseModifier = "".concat(pearlResObjective(spec, overdrunk)).concat(breathingKeywords(familiarPlan)).concat(pearlOutfitWeights(overdrunk, weaponForced));
+  var baseModifier = "".concat(pearlResObjective(spec)).concat(breathingKeywords(familiarPlan)).concat(pearlOutfitWeights(overdrunk, weaponForced));
   var result = {
     modifier: familiarPlan.extraModifier ? "".concat(baseModifier, ", ").concat(familiarPlan.extraModifier) : baseModifier,
     equip,
@@ -27948,7 +27968,7 @@ function speculativeResFloor(spec, forceEquip, mode, familiar) {
     var airByEffect = predictedPlayerAirByEffect();
     var playerBreathing = airByEffect ? "" : ", adventure underwater";
     var playerFlags = airByEffect ? [] : ["Adventure Underwater"];
-    var resObjective = pearlResObjective(spec, wineglass);
+    var resObjective = pearlResObjective(spec);
     var capped = res => Math.min(res, PEARL_RES_CAP);
     if (familiar === undefined) {
       require$$0.useFamiliar($familiar.none);
@@ -28006,16 +28026,15 @@ var SUBSET_SEARCH_LIMIT = 12;
  */
 
 var outlayCache = new Map();
-function potionOutlay(it, coverTurns, claimed) {
-  var key = "".concat(it.id, ":").concat(coverTurns, ":").concat(claimed, ":").concat(require$$0.itemAmount(it));
+function potionOutlay(it, duration, coverTurns, claimed) {
+  var key = "".concat(it.id, ":").concat(duration, ":").concat(coverTurns, ":").concat(claimed, ":").concat(require$$0.itemAmount(it));
   var cached = outlayCache.get(key);
   if (cached) return cached;
-  var outlay = computeOutlay(it, coverTurns, claimed);
+  var outlay = computeOutlay(it, duration, coverTurns, claimed);
   outlayCache.set(key, outlay);
   return outlay;
 }
-function computeOutlay(it, coverTurns, claimed) {
-  var duration = Math.max(1, require$$0.numericModifier(it, "Effect Duration"));
+function computeOutlay(it, duration, coverTurns, claimed) {
   var count = Math.ceil(coverTurns / duration);
   var owned = Math.min(Math.max(0, require$$0.itemAmount(it) - claimed), count);
   var buying = count - owned;
@@ -28045,6 +28064,7 @@ function candidateResPlans(spec, startRes, remainingPct, reserved) {
   var resName = resModifierName(spec.key);
   var ceiling = args.resources.potionprice;
   var gains = new Map();
+  var durations = new Map();
   var _iterator = _createForOfIteratorHelper(resItems(spec.key)),
     _step;
   try {
@@ -28055,10 +28075,10 @@ function candidateResPlans(spec, startRes, remainingPct, reserved) {
       // Skip only what is covered for the whole zone. An effect running now but expiring
       // part-way through is not: it needs a re-up in the plan, or nothing can restore the
       // tier when it lapses mid-farm.
-      var ef = require$$0.effectModifier(it, "Effect");
-      if (ef === $effect.none || covered.includes(ef)) continue;
-      var gain = require$$0.numericModifier(ef, resName);
-      if (gain > 0) gains.set(it, gain);
+      var granted = potionEffect(it, resName);
+      if (granted === undefined || covered.includes(granted.effect)) continue;
+      gains.set(it, granted.gain);
+      durations.set(it, granted.duration);
     }
   } catch (err) {
     _iterator.e(err);
@@ -28090,7 +28110,7 @@ function candidateResPlans(spec, startRes, remainingPct, reserved) {
         // 2 of slack for non-fight turns, so a stack cannot run out mid-zone.
         var outlays = subset.map(it => _objectSpread2({
           item: it
-        }, potionOutlay(it, turnsNeeded(res) + 2, reserved.get(it) ?? 0)));
+        }, potionOutlay(it, durations.get(it) ?? 1, turnsNeeded(res) + 2, reserved.get(it) ?? 0)));
         if (outlays.some(o => o.count <= 0 || !Number.isFinite(o.cost))) return 0; // continue
         // Buying needs an explicit ceiling: unset means inventory only, as it always has.
         // Spending copies already owned is still decided on value alone.
@@ -28151,12 +28171,15 @@ function resStepWorthIt(spec, fromRes, gain, cost) {
 function activeResEffects(spec, zoneTurns) {
   var lasting = [];
   var expiring = [];
-  var _iterator3 = _createForOfIteratorHelper(new Set(resItems(spec.key).map(it => require$$0.effectModifier(it, "Effect")))),
+  var _iterator3 = _createForOfIteratorHelper(new Set(resItems(spec.key).map(it => {
+      var _potionEffect;
+      return (_potionEffect = potionEffect(it, resModifierName(spec.key))) === null || _potionEffect === void 0 ? void 0 : _potionEffect.effect;
+    }))),
     _step3;
   try {
     for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
       var ef = _step3.value;
-      if (ef === $effect.none || !have$1c(ef)) continue;
+      if (ef === undefined || !have$1c(ef)) continue;
       (require$$0.haveEffect(ef) >= zoneTurns ? lasting : expiring).push(ef);
     }
   } catch (err) {
@@ -28331,9 +28354,10 @@ function evaluateZone(spec, mode, budget) {
         // Whatever this zone does not drink through is available to the zones after it.
         // One entry per effect: a re-up of a still-running stack extends it — KoL merges
         // the turns — so a second entry would double-credit the resistance downstream.
-        var effect = require$$0.effectModifier(item, "Effect");
-        if (effect === $effect.none) return 1; // continue
-        var stackTurns = count * require$$0.numericModifier(item, "Effect Duration");
+        var granted = potionEffect(item, resName);
+        if (granted === undefined) return 1; // continue
+        var effect = granted.effect;
+        var stackTurns = count * granted.duration;
         var existing = budget.carried.find(c => c.effect === effect);
         if (existing) existing.turnsLeft += stackTurns;else if (stackTurns > costed.turns) {
           budget.carried.push({
@@ -29088,7 +29112,7 @@ function pearlTasks(selected) {
 
 var _templateObject, _templateObject2, _templateObject3;
 function main(command) {
-  sinceKolmafiaRevision(28100);
+  sinceKolmafiaRevision(28864); // numericsModifier (kolmafia #3271)
   Args.fill(args, command);
   if (args.help) {
     Args.showHelp(args);
@@ -29268,7 +29292,7 @@ function main(command) {
         var _forced = pearlForcedEquipment(p, mode, predictedPlayerAirByEffect).equip.filter(i => glassReachable || i !== $item(_templateObject2 || (_templateObject2 = _taggedTemplateLiteral(["Drunkula's wineglass"]))));
         var weaponForced = simDrunk && (_forced.includes($item(_templateObject3 || (_templateObject3 = _taggedTemplateLiteral(["angelbone totem"])))) || have$1c(args.major.drunkweapon));
         var forcedTerms = _forced.map(i => ", +equip ".concat(i)).join("");
-        var expr = "".concat(pearlResObjective(p, simDrunk)).concat(breathing) + "".concat(forcedTerms).concat(pearlOutfitWeights(simDrunk, weaponForced)).concat(pearlAvoidTerms(p));
+        var expr = "".concat(pearlResObjective(p)).concat(breathing) + "".concat(forcedTerms).concat(pearlOutfitWeights(simDrunk, weaponForced)).concat(pearlAvoidTerms(p));
         var overrideNote = outfitOverride(p.key) !== undefined ? " (ignores zone overrides)" : "";
         require$$0.print("  recommended equips (as the run would dress)".concat(simDrunk && glassReachable ? " (wineglass in off-hand)" : "", ":").concat(overrideNote), "blue");
         var _iterator8 = _createForOfIteratorHelper(require$$0.maximize(expr, 0, 0, true, true)),
