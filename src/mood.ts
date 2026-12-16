@@ -312,7 +312,7 @@ export function resItems(key: PearlKey): Item[] {
   for (const name of raw
     .split(",")
     .map((s) => s.trim())
-    .filter((s) => s !== "")) {
+    .filter((s) => s !== "" && s.toLowerCase() !== "none")) {
     const it = toItem(name);
     if (it === $item.none) {
       print(`pearlo: unknown item "${name}" in ${key}resitems — skipping it.`, "red");

@@ -3504,6 +3504,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"mafia-shared-relay@npm:^0.0.9":
+  version: 0.0.9
+  resolution: "mafia-shared-relay@npm:0.0.9"
+  peerDependencies:
+    kolmafia: ^5.26915.0
+  checksum: 10c0/bbc33982ab95f349b3912253e81fa483013e52f4d274b49c384d08f1409e4d50b8ed54f02922495472765027e0d5989146f27fe25553fbd8ae9f34f57d3704ab
+  languageName: node
+  linkType: hard
+
 "magic-string@npm:^0.30.21, magic-string@npm:^0.30.3":
   version: 0.30.21
   resolution: "magic-string@npm:0.30.21"
@@ -3817,6 +3826,7 @@ __metadata:
     jiti: "npm:^2.6.1"
     kolmafia: "npm:latest"
     libram: "npm:^0.11.35"
+    mafia-shared-relay: "npm:^0.0.9"
     prettier: "npm:^3.8.1"
     rollup: "npm:^4.57.1"
     typescript: "npm:^5.9.3"

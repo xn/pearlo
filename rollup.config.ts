@@ -8,7 +8,6 @@ const watch = process.argv.includes("--watch") || process.argv.includes("-w");
 
 const baseSettings = {
   output: {
-    dir: "dist/scripts/pearlo",
     format: "cjs",
     exports: "auto",
     chunkFileNames: "_[name].js",
@@ -59,7 +58,13 @@ const baseSettings = {
     : undefined,
 } satisfies RollupOptions;
 
-export default [{ pearlo: "src/main.ts" }, { "pearlo-choice": "src/choice.ts" }].map((input) => ({
-  input,
+export default [
+  { input: { pearlo: "src/main.ts" }, dir: "dist/scripts/pearlo" },
+  { input: { "pearlo-choice": "src/choice.ts" }, dir: "dist/scripts/pearlo" },
+  // KoLmafia only lists a relay page when the file sits in relay/ and is named relay_*.
+  { input: { relay_pearlo: "src/relay.ts" }, dir: "dist/relay" },
+].map(({ input, dir }) => ({
   ...baseSettings,
+  input,
+  output: { ...baseSettings.output, dir },
 }));

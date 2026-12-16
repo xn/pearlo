@@ -114,27 +114,27 @@ export const args = Args.create(
       // decided against the turns they save, not by list order. The overcapped bone set
       // fills weapon/shirt/pants/all accessories, so gear alone lands well short.
       spookyresitems: Args.string({
-        help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Empty disables.",
+        help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Set to none to disable; a blank saved setting means the default.",
         default:
           "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder",
       }),
       sleazeresitems: Args.string({
-        help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Empty disables.",
+        help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Set to none to disable; a blank saved setting means the default.",
         default: "scroll of minor invulnerability, pec oil, yellow seashell, sleaze powder",
       }),
       hotresitems: Args.string({
-        help: "Comma-separated potions considered until hot res caps in The Marinara Trench. Empty disables.",
+        help: "Comma-separated potions considered until hot res caps in The Marinara Trench. Set to none to disable; a blank saved setting means the default.",
         default: "scroll of minor invulnerability, pec oil, magenta seashell, hot powder",
       }),
       stenchresitems: Args.string({
-        help: "Comma-separated potions considered until stench res caps in the Madness Reef. Empty disables.",
+        help: "Comma-separated potions considered until stench res caps in the Madness Reef. Set to none to disable; a blank saved setting means the default.",
         default:
           "scroll of minor invulnerability, pec oil, green seashell, stench powder, Polysniff Perfume",
       }),
       coldresitems: Args.string({
         // Cold dresses worst (res 10), needing +8, so its list is the longest. No
         // sticky lava globs -- cheap but mall stock is too thin.
-        help: "Comma-separated potions considered until cold res caps in The Briniest Deepests. Empty disables.",
+        help: "Comma-separated potions considered until cold res caps in The Briniest Deepests. Set to none to disable; a blank saved setting means the default.",
         default:
           "scroll of minor invulnerability, pec oil, programmable turtle, cyan seashell, Ancient Protector Soda, cold powder",
       }),
@@ -183,50 +183,13 @@ export const args = Args.create(
     }),
 
     debug: Args.group("Debug Options", {
-      verbose: Args.flag({
-        help: "Print out a list of possible tasks at each step.",
-        default: false,
-      }),
-      ignoretasks: Args.string({
-        help: "A comma-separated list of task names that should not be done. Can be used as a workaround for script bugs where a task is crashing.",
-      }),
-      completedtasks: Args.string({
-        help: "A comma-separated list of task names the should be treated as completed. Can be used as a workaround for script bugs.",
-      }),
-      list: Args.flag({
-        help: "Show the status of all tasks and exit.",
-        setting: "",
-      }),
       settings: Args.flag({
         help: "Show the parsed value for all arguments and exit.",
         setting: "",
       }),
-      lastasdonbumperturn: Args.number({
-        help: "Set the last usage of Asdon Martin: Spring-Loaded Front Bumper, in case of a tracking issue",
-        hidden: true,
-      }),
-      ignorekeys: Args.flag({
-        help: "Ignore the check that all keys can be obtained. Typically for hardcore, if you plan to get your own keys",
-        default: false,
-      }),
       halt: Args.number({
         help: "Halt when you have this number of adventures remaining or fewer",
         default: 0,
-      }),
-      verify: Args.flag({
-        help: "Verify that all supported paths pass basic checks",
-        hidden: true,
-        setting: "",
-      }),
-      allocate: Args.flag({
-        help: "Check the current task resource allocation",
-        hidden: true,
-        setting: "",
-      }),
-      pause: Args.flag({
-        help: "Pause before running .do() on the next task",
-        hidden: true,
-        setting: "",
       }),
       prep: Args.flag({
         help: "Do all preparation (breathing, outfit, buffs, restores) for the next zone task, print a state report, and stop without spending an adventure.",
@@ -245,6 +208,26 @@ export const args = Args.create(
 const scriptName = Args.getMetadata(args).scriptName;
 export function toTempPref(name: string) {
   return `_${scriptName}_${name}`;
+}
+
+/** `pearlo settings`: every argument's parsed value, grouped as in `pearlo help`. */
+export function settingsReport(): string[] {
+  const metadata = Args.getMetadata(args);
+  const lines = [`${metadata.options.defaultGroupName ?? "Options"}:`];
+  let values = args as unknown as Record<string, unknown>;
+  metadata.traverse(
+    (arg, key) => {
+      if (arg.hidden || key === "help" || key === "settings") return;
+      const value = values[key] ?? (arg.valueHelpName === "FLAG" ? false : undefined);
+      const shown = value === undefined || value === "" ? "(not set)" : `${value}`;
+      lines.push(`  ${arg.key ?? key} = ${shown}`);
+    },
+    (group, key) => {
+      if (Object.keys(group.args).length > 0) lines.push(`${group.name}:`);
+      values = (args as unknown as Record<string, Record<string, unknown>>)[key];
+    },
+  );
+  return lines;
 }
 
 const PEARL_KEYS: PearlKey[] = ["spooky", "sleaze", "hot", "stench", "cold"];
