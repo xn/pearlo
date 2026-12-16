@@ -454,19 +454,21 @@ describe("resistance outweighs the outfit's tiebreakers", () => {
     }
   });
 
-  it("keeps damage able to outbid resistance while overdrunk", async () => {
-    // Attack-only combat aborts unless the weapon one-shots, so resistance must not
-    // dominate the weapon-damage terms there.
+  it("does not trade resistance for weapon damage while overdrunk (issue #25)", async () => {
     const g = await loadGame((t) => {
       standardScenario(t, { res: 18, fishyTurns: 40 });
       t.state.inebriety = 16;
       t.item("Drunkula's wineglass", { count: 1 });
     });
-    const objective = g.outfit.pearlResObjective(spec(g, "cold"), true);
-    expect(objective.startsWith("1 cold res")).toBe(true);
+    const objective = g.outfit.pearlResObjective(spec(g, "spooky"));
+    const weights = g.outfit.pearlOutfitWeights(true, true);
+    const resWeight = Number(/^([\d.]+) spooky res/.exec(objective)?.[1]);
+    const pctWeight = Number(/([\d.]+) weapon damage percent/.exec(weights)?.[1]);
+    // Great Wolf's beastly trousers: -5 all resistance, +50% weapon damage.
+    expect(-5 * resWeight + 50 * pctWeight).toBeLessThan(0);
     // Neither overdrunk arm may carry an item weight either.
     expectNoItemWeight(objective + g.outfit.pearlOutfitWeights(true, false));
-    expectNoItemWeight(objective + g.outfit.pearlOutfitWeights(true, true));
+    expectNoItemWeight(objective + weights);
   });
 });
 

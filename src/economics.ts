@@ -306,7 +306,7 @@ function speculativeResFloor(
     const airByEffect = predictedPlayerAirByEffect();
     const playerBreathing = airByEffect ? "" : ", adventure underwater";
     const playerFlags = airByEffect ? [] : ["Adventure Underwater"];
-    const resObjective = pearlResObjective(spec, wineglass);
+    const resObjective = pearlResObjective(spec);
 
     const capped = (res: number) => Math.min(res, PEARL_RES_CAP);
 

@@ -131,13 +131,13 @@ export function capeMode(spec: PearlSpec): "kill" | "hold" {
 }
 
 /**
- * The resistance objective, weighted so no tiebreaker can trade a resistance point away
- * below the cap. Overdrunk keeps weight 1: attack-only combat aborts unless the weapon
- * one-shots, so damage must stay able to outbid resistance there.
+ * The resistance objective, weighted so no regen tiebreaker can trade a resistance point
+ * away below the cap. Overdrunk shares the weight: at 1, Great Wolf's beastly trousers
+ * (-5 res, +50% weapon damage) outscored the resistance they cost (issue #25). Large
+ * weapon-damage bonuses can still outbid a point there.
  */
-export function pearlResObjective(spec: PearlSpec, overdrunk: boolean): string {
-  const weight = overdrunk ? 1 : PEARL_RES_WEIGHT;
-  return `${weight} ${spec.key} res ${PEARL_RES_CAP + PEARL_RES_HEADROOM} max`;
+export function pearlResObjective(spec: PearlSpec): string {
+  return `${PEARL_RES_WEIGHT} ${spec.key} res ${PEARL_RES_CAP + PEARL_RES_HEADROOM} max`;
 }
 
 /**
@@ -422,7 +422,7 @@ export function buildPearlOutfit(spec: PearlSpec, familiarMode?: FamiliarMode): 
   // it could contradict the configured drunkweapon's class and fail every combination.
   const weaponForced =
     overdrunk && (organEquip.includes($item`angelbone totem`) || have(args.major.drunkweapon));
-  const baseModifier = `${pearlResObjective(spec, overdrunk)}${breathingKeywords(familiarPlan)}${pearlOutfitWeights(overdrunk, weaponForced)}`;
+  const baseModifier = `${pearlResObjective(spec)}${breathingKeywords(familiarPlan)}${pearlOutfitWeights(overdrunk, weaponForced)}`;
   const result: OutfitSpec = {
     modifier: familiarPlan.extraModifier
       ? `${baseModifier}, ${familiarPlan.extraModifier}`

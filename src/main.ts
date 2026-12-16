@@ -200,7 +200,7 @@ export function main(command?: string): void {
         simDrunk && (forced.includes($item`angelbone totem`) || have(args.major.drunkweapon));
       const forcedTerms = forced.map((i) => `, +equip ${i}`).join("");
       const expr =
-        `${pearlResObjective(p, simDrunk)}${breathing}` +
+        `${pearlResObjective(p)}${breathing}` +
         `${forcedTerms}${pearlOutfitWeights(simDrunk, weaponForced)}${pearlAvoidTerms(p)}`;
       const overrideNote = outfitOverride(p.key) !== undefined ? " (ignores zone overrides)" : "";
       print(
