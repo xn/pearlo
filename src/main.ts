@@ -45,7 +45,7 @@ import { pearlTasks } from "./pearls";
 import { canBreathUnderwater } from "./zones";
 
 export function main(command?: string): void {
-  sinceKolmafiaRevision(28100);
+  sinceKolmafiaRevision(28864); // numericsModifier (kolmafia #3271)
   Args.fill(args, command);
   if (args.help) {
     Args.showHelp(args);
@@ -200,7 +200,7 @@ export function main(command?: string): void {
         simDrunk && (forced.includes($item`angelbone totem`) || have(args.major.drunkweapon));
       const forcedTerms = forced.map((i) => `, +equip ${i}`).join("");
       const expr =
-        `${pearlResObjective(p, simDrunk)}${breathing}` +
+        `${pearlResObjective(p)}${breathing}` +
         `${forcedTerms}${pearlOutfitWeights(simDrunk, weaponForced)}${pearlAvoidTerms(p)}`;
       const overrideNote = outfitOverride(p.key) !== undefined ? " (ignores zone overrides)" : "";
       print(

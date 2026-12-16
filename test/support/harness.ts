@@ -27,6 +27,8 @@ export type ItemOptions = {
   /** Effect granted on use, with its turn count. */
   effect?: string;
   duration?: number;
+  /** Further effects the item grants, listed after `effect`. */
+  alsoGrants?: { effect: string; duration: number }[];
   /** Resistance the granted effect provides, per element name or "all". */
   res?: Partial<Record<"spooky" | "sleaze" | "hot" | "stench" | "cold" | "all", number>>;
   /** False marks the item owned but unwearable, as Standard restriction does. */
@@ -89,7 +91,12 @@ function makeTools(mocks: Mocks, state: GameState): Tools {
     state.itemMods.set(it, mods);
     if (options.effect !== undefined) {
       const ef = mocks.Effect.get(options.effect);
-      state.itemEffects.set(it, ef);
+      const also = (options.alsoGrants ?? []).map((g) => ({
+        effect: mocks.Effect.get(g.effect),
+        duration: g.duration,
+      }));
+      state.itemEffects.set(it, [{ effect: ef, duration: options.duration ?? 1 }, ...also]);
+      if (also.length > 0) mods["Effect Duration"] = also[also.length - 1].duration;
       if (options.res !== undefined) {
         const effectMods = state.effectMods.get(ef) ?? {};
         for (const [element, value] of Object.entries(options.res)) {
