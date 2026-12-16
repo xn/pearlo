@@ -26,6 +26,7 @@ Updates arrive automatically via mafia's built-in `git update` (or run it manual
 
 ```
 pearlo help                  full argument reference
+pearlo settings              print the value every argument ends up with, then exit
 pearlo sim                   capability report per zone — spends nothing
 pearlo sim drunk             the same report for overdrunk (wineglass) farming
 pearlo profit                per-zone profit report (costs, GO/SKIP verdicts) — spends nothing

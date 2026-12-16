@@ -12,7 +12,7 @@ import {
 } from "kolmafia";
 import { $item, get, have, sinceKolmafiaRevision } from "libram";
 
-import { args, outfitOverride, selectedPearls } from "./args";
+import { args, outfitOverride, selectedPearls, settingsReport } from "./args";
 import { requiredAttackFor, weaponAttackPlan, wineglassAccessible } from "./combat";
 import {
   chooseLiverConfiguration,
@@ -53,6 +53,11 @@ export function main(command?: string): void {
   }
   if (args.version) {
     print("pearlo v0.0.0");
+    return;
+  }
+  // Ahead of every validation, so it can show the value that validation would abort on.
+  if (args.debug.settings) {
+    for (const line of settingsReport()) print(line);
     return;
   }
   const selected = selectedPearls();
