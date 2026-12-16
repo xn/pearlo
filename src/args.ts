@@ -114,27 +114,27 @@ export const args = Args.create(
       // decided against the turns they save, not by list order. The overcapped bone set
       // fills weapon/shirt/pants/all accessories, so gear alone lands well short.
       spookyresitems: Args.string({
-        help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Empty disables.",
+        help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Set to none to disable; a blank saved setting means the default.",
         default:
           "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder",
       }),
       sleazeresitems: Args.string({
-        help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Empty disables.",
+        help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Set to none to disable; a blank saved setting means the default.",
         default: "scroll of minor invulnerability, pec oil, yellow seashell, sleaze powder",
       }),
       hotresitems: Args.string({
-        help: "Comma-separated potions considered until hot res caps in The Marinara Trench. Empty disables.",
+        help: "Comma-separated potions considered until hot res caps in The Marinara Trench. Set to none to disable; a blank saved setting means the default.",
         default: "scroll of minor invulnerability, pec oil, magenta seashell, hot powder",
       }),
       stenchresitems: Args.string({
-        help: "Comma-separated potions considered until stench res caps in the Madness Reef. Empty disables.",
+        help: "Comma-separated potions considered until stench res caps in the Madness Reef. Set to none to disable; a blank saved setting means the default.",
         default:
           "scroll of minor invulnerability, pec oil, green seashell, stench powder, Polysniff Perfume",
       }),
       coldresitems: Args.string({
         // Cold dresses worst (res 10), needing +8, so its list is the longest. No
         // sticky lava globs -- cheap but mall stock is too thin.
-        help: "Comma-separated potions considered until cold res caps in The Briniest Deepests. Empty disables.",
+        help: "Comma-separated potions considered until cold res caps in The Briniest Deepests. Set to none to disable; a blank saved setting means the default.",
         default:
           "scroll of minor invulnerability, pec oil, programmable turtle, cyan seashell, Ancient Protector Soda, cold powder",
       }),

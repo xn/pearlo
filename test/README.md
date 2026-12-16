@@ -111,6 +111,9 @@ Guidelines:
   source when an organ is still over its limit as dressed.
 - `settings.test.ts` — issue #24: `pearlo settings` reports every parsed value and exits
   without spending anything.
+- `relay.test.ts` — the settings page built from the arg spec: which args it offers, the
+  preference each saves to, and the control each kind gets. `mafia-shared-relay` itself
+  (HTML, saving) is stubbed.
 
 ## Deliberately NOT covered
 

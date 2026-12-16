@@ -46,6 +46,7 @@ jobs:
           yarn build
           mkdir BUILD
           cp -r dist/scripts BUILD/scripts
+          cp -r dist/relay BUILD/relay
           cp README.md BUILD/README.md
 
       - name: Configure Git information
@@ -63,8 +64,9 @@ jobs:
           shopt -s extglob dotglob
           rm -rf !(BUILD|.git)
           mv BUILD/scripts scripts
+          mv BUILD/relay relay
           mv BUILD/README.md README.md
           rm -rf BUILD
-          git add scripts README.md
+          git add scripts relay README.md
           git commit -m "Automated build"
           git push -f origin release

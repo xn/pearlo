@@ -82,6 +82,14 @@ Useful options:
   ascension.
 - `halt=N` — stop when N or fewer adventures remain
 
+## Settings page
+
+Pick **pearlo** from the relay browser's script menu to view and save settings instead of
+typing them. Each one is stored as a `pearlo_<name>` preference and applies to every later
+run, including runs started by other scripts; an argument on the command line still wins.
+Clearing a text box restores the default. Per-run options (`sim`, `profit`, `prep`,
+`overcapped`, …) are command-line only.
+
 ## Overcapped organs
 
 The 2026 angelbone/devilbone Standard rewards add +1 organ capacity while equipped.
@@ -112,7 +120,7 @@ liver rescue. The profit model prices overridden zones as they will actually run
 
 Each zone also has an `<element>resitems` list: the potions it may use toward the 18
 cap — gear alone often lands short, especially with the `overcapped` bone set occupying
-slots. The defaults cover all five elements; set a list empty to disable it. Combinations
+slots. The defaults cover all five elements; set a list to `none` to disable it. Combinations
 are weighed against the turns they save, and a potion is spent from inventory or bought
 only when it pays for itself; that cost is charged to the zone's profit estimate, and
 free resistance (buffs, then the familiar switch) is always taken first. `potionprice=N`
