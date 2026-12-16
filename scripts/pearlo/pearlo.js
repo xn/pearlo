@@ -24026,25 +24026,25 @@ var args = Args.create("pearlo", "This is a script for farming unblemished pearl
     // decided against the turns they save, not by list order. The overcapped bone set
     // fills weapon/shirt/pants/all accessories, so gear alone lands well short.
     spookyresitems: Args.string({
-      help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Empty disables.",
+      help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Set to none to disable; a blank saved setting means the default.",
       default: "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder"
     }),
     sleazeresitems: Args.string({
-      help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Empty disables.",
+      help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Set to none to disable; a blank saved setting means the default.",
       default: "scroll of minor invulnerability, pec oil, yellow seashell, sleaze powder"
     }),
     hotresitems: Args.string({
-      help: "Comma-separated potions considered until hot res caps in The Marinara Trench. Empty disables.",
+      help: "Comma-separated potions considered until hot res caps in The Marinara Trench. Set to none to disable; a blank saved setting means the default.",
       default: "scroll of minor invulnerability, pec oil, magenta seashell, hot powder"
     }),
     stenchresitems: Args.string({
-      help: "Comma-separated potions considered until stench res caps in the Madness Reef. Empty disables.",
+      help: "Comma-separated potions considered until stench res caps in the Madness Reef. Set to none to disable; a blank saved setting means the default.",
       default: "scroll of minor invulnerability, pec oil, green seashell, stench powder, Polysniff Perfume"
     }),
     coldresitems: Args.string({
       // Cold dresses worst (res 10), needing +8, so its list is the longest. No
       // sticky lava globs -- cheap but mall stock is too thin.
-      help: "Comma-separated potions considered until cold res caps in The Briniest Deepests. Empty disables.",
+      help: "Comma-separated potions considered until cold res caps in The Briniest Deepests. Set to none to disable; a blank saved setting means the default.",
       default: "scroll of minor invulnerability, pec oil, programmable turtle, cyan seashell, Ancient Protector Soda, cold powder"
     })
   }),
@@ -24080,50 +24080,13 @@ var args = Args.create("pearlo", "This is a script for farming unblemished pearl
     }, momBuffParser, "element|true")
   }),
   debug: Args.group("Debug Options", {
-    verbose: Args.flag({
-      help: "Print out a list of possible tasks at each step.",
-      default: false
-    }),
-    ignoretasks: Args.string({
-      help: "A comma-separated list of task names that should not be done. Can be used as a workaround for script bugs where a task is crashing."
-    }),
-    completedtasks: Args.string({
-      help: "A comma-separated list of task names the should be treated as completed. Can be used as a workaround for script bugs."
-    }),
-    list: Args.flag({
-      help: "Show the status of all tasks and exit.",
-      setting: ""
-    }),
     settings: Args.flag({
       help: "Show the parsed value for all arguments and exit.",
       setting: ""
     }),
-    lastasdonbumperturn: Args.number({
-      help: "Set the last usage of Asdon Martin: Spring-Loaded Front Bumper, in case of a tracking issue",
-      hidden: true
-    }),
-    ignorekeys: Args.flag({
-      help: "Ignore the check that all keys can be obtained. Typically for hardcore, if you plan to get your own keys",
-      default: false
-    }),
     halt: Args.number({
       help: "Halt when you have this number of adventures remaining or fewer",
       default: 0
-    }),
-    verify: Args.flag({
-      help: "Verify that all supported paths pass basic checks",
-      hidden: true,
-      setting: ""
-    }),
-    allocate: Args.flag({
-      help: "Check the current task resource allocation",
-      hidden: true,
-      setting: ""
-    }),
-    pause: Args.flag({
-      help: "Pause before running .do() on the next task",
-      hidden: true,
-      setting: ""
     }),
     prep: Args.flag({
       help: "Do all preparation (breathing, outfit, buffs, restores) for the next zone task, print a state report, and stop without spending an adventure.",
@@ -24137,6 +24100,23 @@ var args = Args.create("pearlo", "This is a script for farming unblemished pearl
   // Leagues support) — grimoire aborts at Args.create when the key is undefined.
 });
 Args.getMetadata(args).scriptName;
+
+/** `pearlo settings`: every argument's parsed value, grouped as in `pearlo help`. */
+function settingsReport() {
+  var metadata = Args.getMetadata(args);
+  var lines = ["".concat(metadata.options.defaultGroupName ?? "Options", ":")];
+  var values = args;
+  metadata.traverse((arg, key) => {
+    if (arg.hidden || key === "help" || key === "settings") return;
+    var value = values[key] ?? (arg.valueHelpName === "FLAG" ? false : undefined);
+    var shown = value === undefined || value === "" ? "(not set)" : "".concat(value);
+    lines.push("  ".concat(arg.key ?? key, " = ").concat(shown));
+  }, (group, key) => {
+    if (Object.keys(group.args).length > 0) lines.push("".concat(group.name, ":"));
+    values = args[key];
+  });
+  return lines;
+}
 var PEARL_KEYS = ["spooky", "sleaze", "hot", "stench", "cold"];
 function selectedPearls() {
   var keys = args.pearls.split(",").map(s => s.trim().toLowerCase()).filter(s => s.length > 0);
@@ -27049,7 +27029,7 @@ function resItems(key) {
     cold: args.overrides.coldresitems
   }[key];
   var items = [];
-  var _iterator3 = _createForOfIteratorHelper(raw.split(",").map(s => s.trim()).filter(s => s !== "")),
+  var _iterator3 = _createForOfIteratorHelper(raw.split(",").map(s => s.trim()).filter(s => s !== "" && s.toLowerCase() !== "none")),
     _step3;
   try {
     for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
@@ -29118,14 +29098,30 @@ function main(command) {
     require$$0.print("pearlo v0.0.0");
     return;
   }
+  // Ahead of every validation, so it can show the value that validation would abort on.
+  if (args.debug.settings) {
+    var _iterator = _createForOfIteratorHelper(settingsReport()),
+      _step;
+    try {
+      for (_iterator.s(); !(_step = _iterator.n()).done;) {
+        var line = _step.value;
+        require$$0.print(line);
+      }
+    } catch (err) {
+      _iterator.e(err);
+    } finally {
+      _iterator.f();
+    }
+    return;
+  }
   var selected = selectedPearls();
   // Zone Overrides validation: a saved-outfit name that doesn't exist would otherwise
   // surface as a confusing empty-pieces dress much later.
-  var _iterator = _createForOfIteratorHelper(selected),
-    _step;
+  var _iterator2 = _createForOfIteratorHelper(selected),
+    _step2;
   try {
-    for (_iterator.s(); !(_step = _iterator.n()).done;) {
-      var _spec = _step.value;
+    for (_iterator2.s(); !(_step2 = _iterator2.n()).done;) {
+      var _spec = _step2.value;
       var outfitName = outfitOverride(_spec.key);
       if (outfitName !== undefined && !require$$0.haveOutfit(outfitName)) {
         require$$0.abort("pearlo: ".concat(_spec.key, " outfit override \"").concat(outfitName, "\" is not a saved custom outfit ") + "(saved outfits: ".concat(require$$0.getOutfits().join(", ") || "none", ")"));
@@ -29135,9 +29131,9 @@ function main(command) {
     // eats nor drinks). The drunk flag is a what-if override for sim/profit reporting
     // only — it must never leak into a real (turn-spending) run.
   } catch (err) {
-    _iterator.e(err);
+    _iterator2.e(err);
   } finally {
-    _iterator.f();
+    _iterator2.f();
   }
   var reportOnly = args.sim || args.profit;
   if (!reportOnly) {
@@ -29167,20 +29163,7 @@ function main(command) {
     require$$0.print(" can breathe underwater: ".concat(canBreathUnderwater()));
     require$$0.print(freeFishyReport());
     require$$0.print(fishFactReport());
-    var _iterator2 = _createForOfIteratorHelper(luckySourceReport()),
-      _step2;
-    try {
-      for (_iterator2.s(); !(_step2 = _iterator2.n()).done;) {
-        var line = _step2.value;
-        require$$0.print(line);
-      }
-    } catch (err) {
-      _iterator2.e(err);
-    } finally {
-      _iterator2.f();
-    }
-    require$$0.print(" adventures available: ".concat(require$$0.myAdventures()));
-    var _iterator3 = _createForOfIteratorHelper(organStatusReport()),
+    var _iterator3 = _createForOfIteratorHelper(luckySourceReport()),
       _step3;
     try {
       for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
@@ -29192,16 +29175,29 @@ function main(command) {
     } finally {
       _iterator3.f();
     }
+    require$$0.print(" adventures available: ".concat(require$$0.myAdventures()));
+    var _iterator4 = _createForOfIteratorHelper(organStatusReport()),
+      _step4;
+    try {
+      for (_iterator4.s(); !(_step4 = _iterator4.n()).done;) {
+        var _line2 = _step4.value;
+        require$$0.print(_line2);
+      }
+    } catch (err) {
+      _iterator4.e(err);
+    } finally {
+      _iterator4.f();
+    }
     {
       var forced = args.major.overcapped ? allOrganEquipment() : requiredOrganEquipment();
       require$$0.print(" forced organ equipment".concat(args.major.overcapped ? " (overcapped flag: full set)" : "", ": ").concat(forced.length > 0 ? forced.join(", ") : "none"));
     }
     primeZoneVerdicts(selected);
-    var _iterator4 = _createForOfIteratorHelper(selected),
-      _step4;
+    var _iterator5 = _createForOfIteratorHelper(selected),
+      _step5;
     try {
-      for (_iterator4.s(); !(_step4 = _iterator4.n()).done;) {
-        var spec = _step4.value;
+      for (_iterator5.s(); !(_step5 = _iterator5.n()).done;) {
+        var spec = _step5.value;
         var v = zoneVerdict(spec);
         var obtained = get$2(spec.obtained) ? " (already obtained today — will not farm)" : "";
         require$$0.print("  ".concat(spec.key, ": res ").concat(v.res).concat(v.potionCost > 0 ? " (incl. ".concat(Math.round(v.potionCost), " meat of potions)") : "", " \u2192 ").concat(v.ratePct.toFixed(1), "%/fight \u2014 expected profit ").concat(Math.round(v.profit), " meat \u2014 ").concat(v.go ? "GO" : "SKIP").concat(obtained), v.go ? "blue" : "red");
@@ -29209,23 +29205,23 @@ function main(command) {
         if (uncast > 0) {
           require$$0.print("   note: +".concat(uncast, " res of castable free buffs is not active \u2014 a real run casts them before pricing, so this estimate is conservative."));
         }
-        var _iterator6 = _createForOfIteratorHelper(overrideReportLines(spec)),
-          _step6;
+        var _iterator7 = _createForOfIteratorHelper(overrideReportLines(spec)),
+          _step7;
         try {
-          for (_iterator6.s(); !(_step6 = _iterator6.n()).done;) {
-            var _line2 = _step6.value;
-            require$$0.print(_line2);
+          for (_iterator7.s(); !(_step7 = _iterator7.n()).done;) {
+            var _line3 = _step7.value;
+            require$$0.print(_line3);
           }
         } catch (err) {
-          _iterator6.e(err);
+          _iterator7.e(err);
         } finally {
-          _iterator6.f();
+          _iterator7.f();
         }
       }
     } catch (err) {
-      _iterator4.e(err);
+      _iterator5.e(err);
     } finally {
-      _iterator4.f();
+      _iterator5.f();
     }
     if (!canFixOvercap()) {
       require$$0.print(" stomach/spleen overcapped beyond owned extenders — the run would halt (mojo filter / organ cleaners / rollover).", "red");
@@ -29242,11 +29238,11 @@ function main(command) {
     // Only force the wineglass into the speculation when it is actually reachable —
     // otherwise every combination FAILs on the +equip and the res verdict is garbage.
     var glassReachable = !simDrunk || wineglassAccessible();
-    var _iterator5 = _createForOfIteratorHelper(selected),
-      _step5;
+    var _iterator6 = _createForOfIteratorHelper(selected),
+      _step6;
     try {
-      for (_iterator5.s(); !(_step5 = _iterator5.n()).done;) {
-        var p = _step5.value;
+      for (_iterator6.s(); !(_step6 = _iterator6.n()).done;) {
+        var p = _step6.value;
         require$$0.print(" --- ".concat(p.key, " (").concat(p.loc, ") ---"), "blue");
         require$$0.print("  canAdventure: ".concat(require$$0.canAdventure(p.loc)));
         var mode = simDrunk ? "wineglass" : liverMode();
@@ -29275,33 +29271,33 @@ function main(command) {
         var expr = "".concat(pearlResObjective(p, simDrunk)).concat(breathing) + "".concat(forcedTerms).concat(pearlOutfitWeights(simDrunk, weaponForced)).concat(pearlAvoidTerms(p));
         var overrideNote = outfitOverride(p.key) !== undefined ? " (ignores zone overrides)" : "";
         require$$0.print("  recommended equips (as the run would dress)".concat(simDrunk && glassReachable ? " (wineglass in off-hand)" : "", ":").concat(overrideNote), "blue");
-        var _iterator7 = _createForOfIteratorHelper(require$$0.maximize(expr, 0, 0, true, true)),
-          _step7;
+        var _iterator8 = _createForOfIteratorHelper(require$$0.maximize(expr, 0, 0, true, true)),
+          _step8;
         try {
-          for (_iterator7.s(); !(_step7 = _iterator7.n()).done;) {
-            var boost = _step7.value;
+          for (_iterator8.s(); !(_step8 = _iterator8.n()).done;) {
+            var boost = _step8.value;
             if (boost.command.startsWith("equip")) require$$0.print("   ".concat(boost.display));
           }
         } catch (err) {
-          _iterator7.e(err);
+          _iterator8.e(err);
         } finally {
-          _iterator7.f();
+          _iterator8.f();
         }
       }
     } catch (err) {
-      _iterator5.e(err);
+      _iterator6.e(err);
     } finally {
-      _iterator5.f();
+      _iterator6.f();
     }
     return;
   }
   primeZoneVerdicts(selected);
   var remaining = selected.filter(spec => !get$2(spec.obtained));
-  var _iterator8 = _createForOfIteratorHelper(remaining),
-    _step8;
+  var _iterator9 = _createForOfIteratorHelper(remaining),
+    _step9;
   try {
-    for (_iterator8.s(); !(_step8 = _iterator8.n()).done;) {
-      var _spec2 = _step8.value;
+    for (_iterator9.s(); !(_step9 = _iterator9.n()).done;) {
+      var _spec2 = _step9.value;
       var verdict = zoneVerdict(_spec2);
       if (!verdict.go && !args.major.force) {
         require$$0.print("pearlo: skipping ".concat(_spec2.key, " (").concat(_spec2.loc, ") \u2014 expected profit ").concat(Math.round(verdict.profit), " meat. Run with force to farm it anyway."), "red");
@@ -29310,9 +29306,9 @@ function main(command) {
     // All-obtained days fall through: the engine still runs the non-farming tasks
     // (codpiece socketing) and every zone task is already completed().
   } catch (err) {
-    _iterator8.e(err);
+    _iterator9.e(err);
   } finally {
-    _iterator8.f();
+    _iterator9.f();
   }
   if (remaining.length === 0) {
     require$$0.print("pearlo: every selected pearl is already obtained today — nothing to farm.", "blue");
@@ -29333,11 +29329,11 @@ function main(command) {
   }
   if (args.debug.prep && !engine.prepReported) {
     require$$0.print("pearlo prep: no zone task ran — nothing to prep:", "red");
-    var _iterator9 = _createForOfIteratorHelper(selected),
-      _step9;
+    var _iterator0 = _createForOfIteratorHelper(selected),
+      _step0;
     try {
-      for (_iterator9.s(); !(_step9 = _iterator9.n()).done;) {
-        var _p = _step9.value;
+      for (_iterator0.s(); !(_step0 = _iterator0.n()).done;) {
+        var _p = _step0.value;
         if (get$2(_p.obtained)) {
           require$$0.print(" ".concat(_p.key, ": pearl already obtained today (resets at rollover)"));
         } else if (!require$$0.canAdventure(_p.loc)) {
@@ -29349,23 +29345,23 @@ function main(command) {
         }
       }
     } catch (err) {
-      _iterator9.e(err);
+      _iterator0.e(err);
     } finally {
-      _iterator9.f();
+      _iterator0.f();
     }
   }
   require$$0.print("pearlo: spent ".concat(require$$0.myTurncount() - startTurns, " turns, meat ").concat(require$$0.myMeat() - startMeat), "blue");
-  var _iterator0 = _createForOfIteratorHelper(selected),
-    _step0;
+  var _iterator1 = _createForOfIteratorHelper(selected),
+    _step1;
   try {
-    for (_iterator0.s(); !(_step0 = _iterator0.n()).done;) {
-      var _p2 = _step0.value;
+    for (_iterator1.s(); !(_step1 = _iterator1.n()).done;) {
+      var _p2 = _step1.value;
       require$$0.print(" ".concat(_p2.key, ": obtained=").concat(get$2(_p2.obtained), " progress=").concat(get$2(_p2.progress, 0), "%"));
     }
   } catch (err) {
-    _iterator0.e(err);
+    _iterator1.e(err);
   } finally {
-    _iterator0.f();
+    _iterator1.f();
   }
 }
 
