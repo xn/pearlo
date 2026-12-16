@@ -45,7 +45,7 @@ import { pearlTasks } from "./pearls";
 import { canBreathUnderwater } from "./zones";
 
 export function main(command?: string): void {
-  sinceKolmafiaRevision(28100);
+  sinceKolmafiaRevision(28864); // numericsModifier (kolmafia #3271)
   Args.fill(args, command);
   if (args.help) {
     Args.showHelp(args);

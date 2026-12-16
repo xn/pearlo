@@ -183,7 +183,8 @@ export type GameState = {
   /** garbo-lib value() and libram getSaleValue() both read this. */
   saleValues: Map<Item, number>;
   itemMods: Map<Item, Record<string, number | boolean>>;
-  itemEffects: Map<Item, Effect>;
+  /** Effects an item grants, in listed order, each with its own duration. */
+  itemEffects: Map<Item, { effect: Effect; duration: number }[]>;
   itemSlots: Map<Item, Slot>;
   itemDailyUses: Map<Item, number>;
   untradeable: Set<Item>;
@@ -394,8 +395,19 @@ export function create(count: number, item: Item): boolean {
 }
 
 export function effectModifier(item: Item, modifier: string): Effect {
-  if (modifier === "Effect") return __state.itemEffects.get(item) ?? Effect.none;
-  return Effect.none;
+  // mafia answers with the last effect listed.
+  const granted = effectsModifier(item, modifier);
+  return granted[granted.length - 1] ?? Effect.none;
+}
+
+export function effectsModifier(item: Item, modifier: string): Effect[] {
+  if (modifier !== "Effect") return [];
+  return (__state.itemEffects.get(item) ?? []).map((g) => g.effect);
+}
+
+export function numericsModifier(item: Item, modifier: string): number[] {
+  if (modifier !== "Effect Duration") return [];
+  return (__state.itemEffects.get(item) ?? []).map((g) => g.duration);
 }
 
 export function equip(a: Slot | Item, b?: Slot | Item): boolean {
@@ -642,10 +654,7 @@ export function use(a: Item | number, b?: Item | number): boolean {
   __state.log.uses.push({ item, count });
   const owned = __state.inventory.get(item) ?? 0;
   __state.inventory.set(item, Math.max(0, owned - count));
-  const effect = __state.itemEffects.get(item);
-  if (effect !== undefined && effect !== Effect.none) {
-    const configured = __state.itemMods.get(item)?.["Effect Duration"];
-    const duration = typeof configured === "number" ? configured : 1;
+  for (const { effect, duration } of __state.itemEffects.get(item) ?? []) {
     __state.effects.set(effect, (__state.effects.get(effect) ?? 0) + count * duration);
   }
   return true;

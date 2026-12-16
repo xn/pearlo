@@ -272,3 +272,32 @@ describe("the default spooky list", () => {
     expect(v.potionPlan.use.map((u) => [`${u.item}`, u.count])).toEqual([["spooky sap", 3]]);
   });
 });
+
+describe("potions that grant several effects", () => {
+  it("reads the resistance effect and its own duration, wherever it is listed", async () => {
+    // Tapioc berry's shape: the resistance effect first, something else last. The
+    // durations differ so that borrowing the last one would size the stack at 1 copy.
+    const g = await loadGame((t) => {
+      standardScenario(t, { res: 15, fishyTurns: 40 });
+      t.item("Tapioc berry", {
+        mall: 100,
+        sale: 50,
+        effect: "Berry Elemental",
+        duration: 5,
+        res: { all: 3 },
+        alsoGrants: [{ effect: "Berry Experiential", duration: 100 }],
+      });
+      t.playerRes("cold", 15);
+    });
+    g.args.resources.potionprice = 1200;
+    g.args.overrides.coldresitems = "Tapioc berry";
+    const cold = g.zones.PEARLS.find((p) => p.key === "cold");
+    if (!cold) throw new Error("no cold spec");
+    const v = g.economics.zoneVerdict(cold);
+    expect(v.res).toBe(18);
+    expect(v.potionPlan.use.map((u) => u.count)).toEqual([3]);
+
+    g.mood.topUpRes(cold, v.potionPlan, () => true, g.economics.turnsForFights);
+    expect(g.state.log.uses.map((u) => [`${u.item}`, u.count])).toEqual([["Tapioc berry", 3]]);
+  });
+});

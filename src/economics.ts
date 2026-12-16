@@ -8,7 +8,6 @@ import {
   booleanModifier,
   canEquip,
   equippedItem,
-  effectModifier,
   haveEffect,
   historicalPrice,
   itemAmount,
@@ -37,6 +36,7 @@ import {
   lutzFishyAvailable,
   refreshNetTurns,
 } from "./fishy";
+import { potionEffect } from "./lib";
 import { resItems, uncastResBuffBonus } from "./mood";
 import {
   LiverMode,
@@ -395,17 +395,16 @@ export type ResPotionPlan = {
 type Outlay = { count: number; cost: number; buyPrice: number; buying: number };
 const outlayCache = new Map<string, Outlay>();
 
-function potionOutlay(it: Item, coverTurns: number, claimed: number): Outlay {
-  const key = `${it.id}:${coverTurns}:${claimed}:${itemAmount(it)}`;
+function potionOutlay(it: Item, duration: number, coverTurns: number, claimed: number): Outlay {
+  const key = `${it.id}:${duration}:${coverTurns}:${claimed}:${itemAmount(it)}`;
   const cached = outlayCache.get(key);
   if (cached) return cached;
-  const outlay = computeOutlay(it, coverTurns, claimed);
+  const outlay = computeOutlay(it, duration, coverTurns, claimed);
   outlayCache.set(key, outlay);
   return outlay;
 }
 
-function computeOutlay(it: Item, coverTurns: number, claimed: number): Outlay {
-  const duration = Math.max(1, numericModifier(it, "Effect Duration"));
+function computeOutlay(it: Item, duration: number, coverTurns: number, claimed: number): Outlay {
   const count = Math.ceil(coverTurns / duration);
   const owned = Math.min(Math.max(0, itemAmount(it) - claimed), count);
   const buying = count - owned;
@@ -439,16 +438,17 @@ export function candidateResPlans(
   const resName = resModifierName(spec.key);
   const ceiling = args.resources.potionprice;
   const gains = new Map<Item, number>();
+  const durations = new Map<Item, number>();
   for (const it of resItems(spec.key)) {
     // Must grant an effect: an item whose resistance comes from wearing it would be
     // "used" to no effect and re-planned, and re-bought, every fight.
     // Skip only what is covered for the whole zone. An effect running now but expiring
     // part-way through is not: it needs a re-up in the plan, or nothing can restore the
     // tier when it lapses mid-farm.
-    const ef = effectModifier(it, "Effect");
-    if (ef === $effect.none || covered.includes(ef)) continue;
-    const gain = numericModifier(ef, resName);
-    if (gain > 0) gains.set(it, gain);
+    const granted = potionEffect(it, resName);
+    if (granted === undefined || covered.includes(granted.effect)) continue;
+    gains.set(it, granted.gain);
+    durations.set(it, granted.duration);
   }
   const items = [...gains.keys()];
   if (items.length === 0) return [];
@@ -477,7 +477,7 @@ export function candidateResPlans(
     // 2 of slack for non-fight turns, so a stack cannot run out mid-zone.
     const outlays = subset.map((it) => ({
       item: it,
-      ...potionOutlay(it, turnsNeeded(res) + 2, reserved.get(it) ?? 0),
+      ...potionOutlay(it, durations.get(it) ?? 1, turnsNeeded(res) + 2, reserved.get(it) ?? 0),
     }));
     if (outlays.some((o) => o.count <= 0 || !Number.isFinite(o.cost))) continue;
     // Buying needs an explicit ceiling: unset means inventory only, as it always has.
@@ -584,8 +584,10 @@ function activeResEffects(
 ): { lasting: Effect[]; expiring: Effect[] } {
   const lasting: Effect[] = [];
   const expiring: Effect[] = [];
-  for (const ef of new Set(resItems(spec.key).map((it) => effectModifier(it, "Effect")))) {
-    if (ef === $effect.none || !have(ef)) continue;
+  for (const ef of new Set(
+    resItems(spec.key).map((it) => potionEffect(it, resModifierName(spec.key))?.effect),
+  )) {
+    if (ef === undefined || !have(ef)) continue;
     (haveEffect(ef) >= zoneTurns ? lasting : expiring).push(ef);
   }
   return { lasting, expiring };
@@ -771,9 +773,10 @@ function evaluateZone(spec: PearlSpec, mode: LiverMode, budget: FishyBudget): Zo
       // Whatever this zone does not drink through is available to the zones after it.
       // One entry per effect: a re-up of a still-running stack extends it — KoL merges
       // the turns — so a second entry would double-credit the resistance downstream.
-      const effect = effectModifier(item, "Effect");
-      if (effect === $effect.none) continue;
-      const stackTurns = count * numericModifier(item, "Effect Duration");
+      const granted = potionEffect(item, resName);
+      if (granted === undefined) continue;
+      const { effect } = granted;
+      const stackTurns = count * granted.duration;
       const existing = budget.carried.find((c) => c.effect === effect);
       if (existing) existing.turnsLeft += stackTurns;
       else if (stackTurns > costed.turns) {

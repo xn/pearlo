@@ -6,6 +6,7 @@ import {
   cliExecute,
   create,
   Effect,
+  effectsModifier,
   equip,
   equippedItem,
   fullnessLimit,
@@ -24,6 +25,8 @@ import {
   myMeat,
   myMp,
   mySpleenUse,
+  numericModifier,
+  numericsModifier,
   print,
   restoreMp,
   retrieveItem,
@@ -46,6 +49,27 @@ import {
   unequip,
   Witchess,
 } from "libram";
+
+/**
+ * The effect a potion is used for: of everything it grants, the one giving the most of
+ * `modifier`, with that effect's own duration. Undefined when none gives any. Mafia's
+ * singular effectModifier only answers with the last effect listed, which hides a useful
+ * one listed earlier, and the singular duration belongs to that last effect too.
+ */
+export function potionEffect(
+  item: Item,
+  modifier: string,
+): { effect: Effect; duration: number; gain: number } | undefined {
+  const durations = numericsModifier(item, "Effect Duration");
+  const useful = effectsModifier(item, "Effect")
+    .map((effect, i) => ({
+      effect,
+      duration: Math.max(1, durations[i] ?? 1),
+      gain: numericModifier(effect, modifier),
+    }))
+    .filter(({ gain }) => gain > 0);
+  return useful.sort((a, b) => b.gain - a.gain)[0];
+}
 
 export function debug(message: string, color?: string): void {
   if (color) {

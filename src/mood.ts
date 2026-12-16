@@ -5,7 +5,6 @@ import {
   booleanModifier,
   buy,
   cliExecute,
-  effectModifier,
   equippedItem,
   familiarWeight,
   haveEffect,
@@ -45,7 +44,7 @@ import {
 
 import { args } from "./args";
 import type { ResPotionPlan } from "./economics";
-import { canAcquireEffect, restorerItemSettings, tryAcquiringEffect } from "./lib";
+import { canAcquireEffect, potionEffect, restorerItemSettings, tryAcquiringEffect } from "./lib";
 import { wineglassMode } from "./organs";
 import { PEARL_RES_CAP, PearlKey, PearlSpec, progressRatePct, resModifierName } from "./zones";
 
@@ -148,15 +147,14 @@ export function topUpFamiliarWeight(spec: PearlSpec, worthIt: WorthIt, turnsFor:
   const need = coverageTurns(spec, turnsFor);
   const planned: { item: Item; copies: number; pounds: number; value: number }[] = [];
   for (const it of FAMILIAR_WEIGHT_POTIONS) {
-    const ef = effectModifier(it, "Effect");
-    if (ef === $effect.none || have(ef) || itemAmount(it) === 0) continue;
-    const duration = Math.max(1, numericModifier(it, "Effect Duration"));
-    const copies = Math.min(itemAmount(it), Math.ceil(need / duration));
+    const granted = potionEffect(it, "Familiar Weight");
+    if (granted === undefined || have(granted.effect) || itemAmount(it) === 0) continue;
+    const copies = Math.min(itemAmount(it), Math.ceil(need / granted.duration));
     if (copies <= 0) continue;
     planned.push({
       item: it,
       copies,
-      pounds: numericModifier(ef, "Familiar Weight"),
+      pounds: granted.gain,
       value: copies * getSaleValue(it),
     });
   }
@@ -385,15 +383,14 @@ export type WorthIt = (fromRes: number, gain: number, cost: number) => boolean;
 /** Converts a fight count to adventures, on the profit model's own arithmetic. */
 export type TurnsFor = (fights: number) => number;
 
-/** Copies of `item` this entry still needs for what the pearl has left to run. */
+/** Copies lasting `duration` turns each that the pearl still needs to finish its run. */
 function copiesWanted(
   spec: PearlSpec,
-  item: Item,
+  duration: number,
   count: number,
   ratePct: number,
   turnsFor: TurnsFor,
 ): number {
-  const duration = Math.max(1, numericModifier(item, "Effect Duration"));
   return Math.min(count, Math.ceil(coverageTurns(spec, turnsFor, ratePct) / duration));
 }
 
@@ -420,14 +417,13 @@ function executeResPlan(
   const ratePct = progressRatePct(plan.res);
 
   const pending = plan.use
-    .map(({ item, count, buyPrice, saleValue }) => ({
-      item,
-      buyPrice,
-      saleValue,
-      effect: effectModifier(item, "Effect"),
-      want: copiesWanted(spec, item, count, ratePct, turnsFor),
-    }))
-    .filter(({ effect, want }) => effect !== $effect.none && !have(effect) && want > 0);
+    .flatMap(({ item, count, buyPrice, saleValue }) => {
+      const granted = potionEffect(item, resModifierName(spec.key));
+      if (granted === undefined) return [];
+      const want = copiesWanted(spec, granted.duration, count, ratePct, turnsFor);
+      return [{ item, buyPrice, saleValue, effect: granted.effect, want }];
+    })
+    .filter(({ effect, want }) => !have(effect) && want > 0);
   if (pending.length === 0) return;
 
   const affordable = ({ item, buyPrice, want }: PlanItem) =>
