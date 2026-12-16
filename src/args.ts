@@ -116,7 +116,7 @@ export const args = Args.create(
       spookyresitems: Args.string({
         help: "Comma-separated potions considered until spooky res caps in the Anemone Mine. Set to none to disable; a blank saved setting means the default.",
         default:
-          "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder",
+          "scroll of minor invulnerability, pec oil, gray seashell, marzipan skull, spooky powder, spooky sap",
       }),
       sleazeresitems: Args.string({
         help: "Comma-separated potions considered until sleaze res caps in The Dive Bar. Set to none to disable; a blank saved setting means the default.",
