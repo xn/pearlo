@@ -27383,6 +27383,11 @@ var _templateObject$4, _templateObject2$4, _templateObject3$3, _templateObject4$
 // handled by the wanderer macro in combat.ts and the pearlo-choice script.)
 var GLOBAL_AVOID = $items(_templateObject$4 || (_templateObject$4 = _taggedTemplateLiteral(["broken champagne bottle"])));
 
+// Familiar shackle (Crimbo 2026): +25 familiar weight, but a familiar leaves for the day
+// after its tenth fight with it on. By id, and read per call rather than at load, because
+// KoLmafia only learns of the item once it has seen one; unknown means not owned.
+var FAMILIAR_SHACKLE_ID = 12424;
+
 // Stooper-displacement notices are per-zone-per-session — buildPearlOutfit runs
 // before every fight, and repeating the line each combat is noise.
 var stooperNoticePrinted = new Set();
@@ -27487,7 +27492,8 @@ function pearlOutfitWeights(overdrunk, weaponForced) {
 
 /** Items the real dress refuses. */
 function pearlAvoidItems(spec) {
-  return [].concat(_toConsumableArray(GLOBAL_AVOID), _toConsumableArray(spec.avoid ?? []));
+  var shackle = [require$$0.toItem(FAMILIAR_SHACKLE_ID)].filter(i => i !== $item.none);
+  return [].concat(_toConsumableArray(GLOBAL_AVOID), _toConsumableArray(shackle), _toConsumableArray(spec.avoid ?? []));
 }
 
 /** Items the real dress refuses, as maximizer terms, so a speculation can refuse them too. */
