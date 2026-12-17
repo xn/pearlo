@@ -1,5 +1,5 @@
 import { Modes, OutfitSpec } from "grimoire-kolmafia";
-import { Item, abort, canEquip, outfitPieces, print, toSlot } from "kolmafia";
+import { Item, abort, canEquip, outfitPieces, print, toItem, toSlot } from "kolmafia";
 import { $familiar, $item, $items, $slot, have } from "libram";
 
 import { args, familiarOverride, outfitOverride } from "./args";
@@ -40,6 +40,11 @@ import {
 // (Kramco and Möbius ring were un-banned 2026-08-12 — their wanderers/NC are now
 // handled by the wanderer macro in combat.ts and the pearlo-choice script.)
 const GLOBAL_AVOID = $items`broken champagne bottle`;
+
+// Familiar shackle (Crimbo 2026): +25 familiar weight, but a familiar leaves for the day
+// after its tenth fight with it on. By id, and read per call rather than at load, because
+// KoLmafia only learns of the item once it has seen one; unknown means not owned.
+const FAMILIAR_SHACKLE_ID = 12424;
 
 // Stooper-displacement notices are per-zone-per-session — buildPearlOutfit runs
 // before every fight, and repeating the line each combat is noise.
@@ -155,7 +160,8 @@ export function pearlOutfitWeights(overdrunk: boolean, weaponForced: boolean): s
 
 /** Items the real dress refuses. */
 function pearlAvoidItems(spec: PearlSpec): Item[] {
-  return [...GLOBAL_AVOID, ...(spec.avoid ?? [])];
+  const shackle = [toItem(FAMILIAR_SHACKLE_ID)].filter((i) => i !== $item.none);
+  return [...GLOBAL_AVOID, ...shackle, ...(spec.avoid ?? [])];
 }
 
 /** Items the real dress refuses, as maximizer terms, so a speculation can refuse them too. */

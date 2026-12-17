@@ -112,7 +112,8 @@ pearlo coldfamiliar="Exotic Parrot" coldoutfit="cold pearls"
 One `<element>familiar` / `<element>outfit` pair exists per zone
 (`spooky/sleaze/hot/stench/cold`). An overridden outfit is worn as saved — the
 maximizer only patches breathing into slots it leaves free — while the safety nets
-(organ extenders, wineglass, avoided items like the Mer-kin digpick, `requirecap`)
+(organ extenders, wineglass, avoided items like the Mer-kin digpick or familiar shackle,
+`requirecap`)
 still apply and win their slots. On a fight that summons some fish (see Fishy refreshes)
 the Monodent of the Sea replaces the saved weapon. Override familiars get breathing gear automatically;
 the Stooper pin takes precedence over a familiar override when it's serving as your

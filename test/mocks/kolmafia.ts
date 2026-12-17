@@ -636,8 +636,12 @@ export function spleenLimit(): number {
   return __state.spleenLimit;
 }
 
-export function toItem(name: string): Item {
-  return Item.get(name);
+// Items src looks up by number because the typings don't know their names yet.
+const ITEMS_BY_ID = new Map([[12424, "familiar shackle"]]);
+
+export function toItem(item: string | number): Item {
+  if (typeof item === "string") return Item.get(item);
+  return Item.get(ITEMS_BY_ID.get(item) ?? "none");
 }
 
 export function toSkill(name: string): Skill {

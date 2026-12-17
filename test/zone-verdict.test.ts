@@ -507,6 +507,20 @@ describe("forced gear must be wearable and match the dress", () => {
   });
 });
 
+describe("familiar shackle", () => {
+  it("is refused by the dress and by speculation in every zone", async () => {
+    const g = await loadGame((t) => {
+      standardScenario(t, { res: 18, fishyTurns: 40 });
+      t.item("familiar shackle", { count: 1 });
+    });
+    for (const spec of g.zones.PEARLS) {
+      const avoided = (g.outfit.buildPearlOutfit(spec).avoid ?? []).map((i) => `${i}`);
+      expect(avoided).toContain("familiar shackle");
+      expect(g.outfit.pearlAvoidTerms(spec)).toContain('-"equip familiar shackle"');
+    }
+  });
+});
+
 describe("outfit-override pieces still pass the avoid filter", () => {
   async function overrideGame() {
     const g = await loadGame((t) => standardScenario(t, { res: 18, fishyTurns: 40 }));
