@@ -1,6 +1,7 @@
 import {
   Effect,
   Element,
+  Familiar,
   Item,
   booleanModifier,
   buy,
@@ -44,6 +45,7 @@ import {
 
 import { args } from "./args";
 import type { ResPotionPlan } from "./economics";
+import { sinnerSouls } from "./familiar";
 import { canAcquireEffect, potionEffect, restorerItemSettings, tryAcquiringEffect } from "./lib";
 import { wineglassMode } from "./organs";
 import { PEARL_RES_CAP, PearlKey, PearlSpec, progressRatePct, resModifierName } from "./zones";
@@ -124,7 +126,9 @@ function badEffects(): Effect[] {
 
 // Weight-scaled resistance familiars: more familiar weight is
 // more elemental res toward the 18 cap — the only case the weight potions pay off.
-const WEIGHT_RES_FAMILIARS = $familiars`Exotic Parrot, Mu`;
+// The Souls are looked up by name, so they are resolved on use rather than at load: a
+// KoLmafia too old to know them must reach main()'s revision check, not throw here.
+const weightResFamiliars = (): Familiar[] => [...$familiars`Exotic Parrot, Mu`, ...sinnerSouls()];
 // Underwater-only familiar-weight potions (garbo Coral Corral parity, wiki-verified
 // 2026-08-15): temporary teardrop tattoo → Crocodile Tear (+10 lbs, 15 adv, ganger
 // drop), sea grease → Greased-Up Familiar (+5 lbs, 40 adv, Big Brother 5 sand
@@ -139,7 +143,7 @@ const FAMILIAR_WEIGHT_POTIONS = $items`temporary teardrop tattoo, sea grease`;
  */
 export function topUpFamiliarWeight(spec: PearlSpec, worthIt: WorthIt, turnsFor: TurnsFor): void {
   const familiar = myFamiliar();
-  if (!WEIGHT_RES_FAMILIARS.includes(familiar)) return;
+  if (!weightResFamiliars().includes(familiar)) return;
   const resName = resModifierName(spec.key);
   const startRes = numericModifier(resName);
   if (startRes >= PEARL_RES_CAP) return;
