@@ -26708,6 +26708,28 @@ function coolerYeti() {
   return require$$0.Familiar.get("Cooler Yeti");
 }
 
+// Crimbo 2026 sinner Souls (famids 334-338, added in KoLmafia r29537, which main.ts
+// requires). Each gives two elemental resistances that scale with weight. Resolved by
+// name because they are newer than eslint-plugin-libram's data.
+var SINNER_SOUL_NAMES = ["Flame-Broiled Soul", "Flash-Frozen Soul", "Bile-Drowned Soul", "Oblivion-Haunted Soul", "Lard-Bound Soul"];
+function sinnerSouls() {
+  return SINNER_SOUL_NAMES.map(name => require$$0.Familiar.get(name));
+}
+
+// Weight at which every Soul that resists an element at all shows it.
+var SOUL_PROBE_WEIGHT = 100;
+
+/**
+ * The Souls KoLmafia says resist this zone's element. Neither the formula nor the
+ * element pairs are hardcoded here: mafia's own modifier data decides, so a Soul it has
+ * no numbers for is not offered (each `switch` costs the maximizer a pass) and joins
+ * the list by itself once mafia's data catches up.
+ */
+function soulsResisting(spec) {
+  var resName = resModifierName(spec.key);
+  return sinnerSouls().filter(soul => require$$0.numericModifier(soul, resName, SOUL_PROBE_WEIGHT, $item.none) > 0);
+}
+
 // Effect-based air supplies for the player.
 var PLAYER_AIR_EFFECTS = $effects(_templateObject6$4 || (_templateObject6$4 = _taggedTemplateLiteral(["Driving Waterproofly, Oxygenated Blood, Pneumatic, Pumped Stomach, Really Deep Breath, Mer-kinny Flavor, Hyperoxygenated Blood"])));
 
@@ -26739,7 +26761,7 @@ function predictedPlayerAirByEffect() {
  * Underwater Familiar — it boot-equips or rejects non-breathers on its own.
  */
 function resFamiliarSwitches(spec) {
-  var candidates = [].concat(_toConsumableArray(spec.element === $element(_templateObject10$4 || (_templateObject10$4 = _taggedTemplateLiteral(["cold"]))) ? [coolerYeti()] : []), [$familiar(_templateObject11$4 || (_templateObject11$4 = _taggedTemplateLiteral(["Exotic Parrot"]))), $familiar(_templateObject12$4 || (_templateObject12$4 = _taggedTemplateLiteral(["Mu"]))), $familiar(_templateObject13$3 || (_templateObject13$3 = _taggedTemplateLiteral(["Left-Hand Man"]))), $familiar(_templateObject14$3 || (_templateObject14$3 = _taggedTemplateLiteral(["Disembodied Hand"])))]);
+  var candidates = [].concat(_toConsumableArray(spec.element === $element(_templateObject10$4 || (_templateObject10$4 = _taggedTemplateLiteral(["cold"]))) ? [coolerYeti()] : []), _toConsumableArray(soulsResisting(spec)), [$familiar(_templateObject11$4 || (_templateObject11$4 = _taggedTemplateLiteral(["Exotic Parrot"]))), $familiar(_templateObject12$4 || (_templateObject12$4 = _taggedTemplateLiteral(["Mu"]))), $familiar(_templateObject13$3 || (_templateObject13$3 = _taggedTemplateLiteral(["Left-Hand Man"]))), $familiar(_templateObject14$3 || (_templateObject14$3 = _taggedTemplateLiteral(["Disembodied Hand"])))]);
   return candidates.filter(f => have$1c(f)).map(f => "switch ".concat(f)).join(", ");
 }
 
@@ -26856,7 +26878,9 @@ function badEffects() {
 
 // Weight-scaled resistance familiars: more familiar weight is
 // more elemental res toward the 18 cap — the only case the weight potions pay off.
-var WEIGHT_RES_FAMILIARS = $familiars(_templateObject14$2 || (_templateObject14$2 = _taggedTemplateLiteral(["Exotic Parrot, Mu"])));
+// The Souls are looked up by name, so they are resolved on use rather than at load: a
+// KoLmafia too old to know them must reach main()'s revision check, not throw here.
+var weightResFamiliars = () => [].concat(_toConsumableArray($familiars(_templateObject14$2 || (_templateObject14$2 = _taggedTemplateLiteral(["Exotic Parrot, Mu"])))), _toConsumableArray(sinnerSouls()));
 // Underwater-only familiar-weight potions (garbo Coral Corral parity, wiki-verified
 // 2026-08-15): temporary teardrop tattoo → Crocodile Tear (+10 lbs, 15 adv, ganger
 // drop), sea grease → Greased-Up Familiar (+5 lbs, 40 adv, Big Brother 5 sand
@@ -26871,7 +26895,7 @@ var FAMILIAR_WEIGHT_POTIONS = $items(_templateObject15$2 || (_templateObject15$2
  */
 function topUpFamiliarWeight(spec, worthIt, turnsFor) {
   var familiar = require$$0.myFamiliar();
-  if (!WEIGHT_RES_FAMILIARS.includes(familiar)) return;
+  if (!weightResFamiliars().includes(familiar)) return;
   var resName = resModifierName(spec.key);
   var startRes = require$$0.numericModifier(resName);
   if (startRes >= PEARL_RES_CAP) return;
@@ -29118,7 +29142,7 @@ function pearlTasks(selected) {
 
 var _templateObject, _templateObject2, _templateObject3;
 function main(command) {
-  sinceKolmafiaRevision(28864); // numericsModifier (kolmafia #3271)
+  sinceKolmafiaRevision(29537); // Crimbo 2026 sinner Soul familiars (kolmafia #4052)
   Args.fill(args, command);
   if (args.help) {
     Args.showHelp(args);
