@@ -1,9 +1,9 @@
-import { Familiar, Item, getWorkshed } from "kolmafia";
+import { Familiar, Item, getWorkshed, numericModifier } from "kolmafia";
 import { $effects, $element, $familiar, $item, $items, get, have } from "libram";
 
 import { args } from "./args";
 import { asdonFualable } from "./lib";
-import { PearlSpec } from "./zones";
+import { PearlSpec, resModifierName } from "./zones";
 
 export type FamiliarPlan = {
   familiar?: Familiar;
@@ -33,6 +33,37 @@ const UTILITY_BREATHERS = [$familiar`Space Jellyfish`, $familiar`Barrrnacle`, $f
 // don't know it, which have() then rejects.
 function coolerYeti(): Familiar {
   return Familiar.get("Cooler Yeti");
+}
+
+// Crimbo 2026 sinner Souls (famids 334-338, added in KoLmafia r29537, which main.ts
+// requires). Each gives two elemental resistances that scale with weight. Resolved by
+// name because they are newer than eslint-plugin-libram's data.
+const SINNER_SOUL_NAMES = [
+  "Flame-Broiled Soul",
+  "Flash-Frozen Soul",
+  "Bile-Drowned Soul",
+  "Oblivion-Haunted Soul",
+  "Lard-Bound Soul",
+];
+
+export function sinnerSouls(): Familiar[] {
+  return SINNER_SOUL_NAMES.map((name) => Familiar.get(name));
+}
+
+// Weight at which every Soul that resists an element at all shows it.
+const SOUL_PROBE_WEIGHT = 100;
+
+/**
+ * The Souls KoLmafia says resist this zone's element. Neither the formula nor the
+ * element pairs are hardcoded here: mafia's own modifier data decides, so a Soul it has
+ * no numbers for is not offered (each `switch` costs the maximizer a pass) and joins
+ * the list by itself once mafia's data catches up.
+ */
+function soulsResisting(spec: PearlSpec): Familiar[] {
+  const resName = resModifierName(spec.key);
+  return sinnerSouls().filter(
+    (soul) => numericModifier(soul, resName, SOUL_PROBE_WEIGHT, $item.none) > 0,
+  );
 }
 
 // Effect-based air supplies for the player.
@@ -74,6 +105,7 @@ export function predictedPlayerAirByEffect(): boolean {
 export function resFamiliarSwitches(spec: PearlSpec): string {
   const candidates: Familiar[] = [
     ...(spec.element === $element`cold` ? [coolerYeti()] : []),
+    ...soulsResisting(spec),
     $familiar`Exotic Parrot`,
     $familiar`Mu`,
     $familiar`Left-Hand Man`,

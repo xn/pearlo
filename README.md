@@ -22,6 +22,8 @@ git checkout xn/pearlo release
 
 Updates arrive automatically via mafia's built-in `git update` (or run it manually).
 
+Requires KoLmafia r29537 or later.
+
 # Usage
 
 ```
@@ -126,6 +128,11 @@ are weighed against the turns they save, and a potion is spent from inventory or
 only when it pays for itself; that cost is charged to the zone's profit estimate, and
 free resistance (buffs, then the familiar switch) is always taken first. `potionprice=N`
 caps what it will pay per potion.
+
+The familiar switch offers the maximizer whichever of these you own: Cooler Yeti (cold
+zone), Exotic Parrot, Mu, Left-Hand Man, Disembodied Hand, and the five Crimbo 2026
+sinner Souls. A Soul is offered only in zones where KoLmafia reports it gives that
+element's resistance, so they are skipped until KoLmafia's data includes their numbers.
 
 ## Fishy refreshes
 
