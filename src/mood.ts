@@ -387,6 +387,9 @@ export type WorthIt = (fromRes: number, gain: number, cost: number) => boolean;
 /** Converts a fight count to adventures, on the profit model's own arithmetic. */
 export type TurnsFor = (fights: number) => number;
 
+/** The profit model's best potion plan from a measured resistance; supplied by pearls.ts. */
+export type Replan = (fromRes: number) => ResPotionPlan;
+
 /** Copies lasting `duration` turns each that the pearl still needs to finish its run. */
 function copiesWanted(
   spec: PearlSpec,
@@ -490,8 +493,9 @@ function executeResPlan(
 }
 
 /**
- * Spend the zone's approved resistance plan. Runs after the skill buffs and the
- * familiar escalation, so meat only ever covers the tier free resistance did not reach.
+ * Spend the zone's approved resistance plan, then a live re-plan for whatever tier the
+ * real dress still misses. Runs after the skill buffs and the familiar escalation, so
+ * meat only ever covers the tier free resistance did not reach.
  * Anything that expires mid-pearl is re-upped by the next pre-fight pass.
  */
 export function topUpRes(
@@ -499,10 +503,20 @@ export function topUpRes(
   plan: ResPotionPlan,
   worthIt: WorthIt,
   turnsFor: TurnsFor,
+  replan?: Replan,
 ): void {
   const resName = resModifierName(spec.key);
   const startRes = numericModifier(resName);
   if (startRes < PEARL_RES_CAP) executeResPlan(spec, plan, startRes, worthIt, turnsFor);
+
+  // The gate's plan was sized against a speculative outfit. Where the real dress is
+  // still short once that plan is spent — most often because the speculation said gear
+  // alone caps, so the plan is empty — plan again from the resistance actually worn.
+  const afterPlan = numericModifier(resName);
+  if (afterPlan < PEARL_RES_CAP && replan !== undefined) {
+    const live = replan(afterPlan);
+    if (live.use.length > 0) executeResPlan(spec, live, afterPlan, worthIt, turnsFor);
+  }
 
   if (numericModifier(resName) < PEARL_RES_CAP) tryMomBuff(spec);
 

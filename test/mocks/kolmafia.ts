@@ -500,8 +500,26 @@ export function mallPrice(item: Item, maxAge?: number): number {
   return __state.mallPrices.get(item) ?? 0;
 }
 
-export function maximize(modifier: string, speculateOnly: boolean): boolean {
-  return __state.maximizeImpl(modifier, speculateOnly);
+type Boost = { display: string; command: string; score: number };
+export function maximize(modifier: string, speculateOnly: boolean): boolean;
+export function maximize(
+  modifier: string,
+  maxPrice: number,
+  priceLevel: number,
+  speculateOnly: boolean,
+  showEquipment: boolean,
+): Boost[];
+export function maximize(modifier: string, ...rest: (number | boolean)[]): boolean | Boost[] {
+  if (rest.length === 1) return __state.maximizeImpl(modifier, Boolean(rest[0]));
+  // The boost-list form: same speculation, plus the changes it would make.
+  __state.maximizeImpl(modifier, Boolean(rest[2]));
+  return [];
+}
+
+export function myEffects(): { [effect: string]: number } {
+  const out: { [effect: string]: number } = {};
+  for (const [effect, turns] of __state.effects) if (turns > 0) out[String(effect)] = turns;
+  return out;
 }
 
 export function mpCost(skill: Skill): number {

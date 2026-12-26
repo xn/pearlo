@@ -14,6 +14,7 @@ import {
   mallPrice,
   maximize,
   myBuffedstat,
+  myEffects,
   myFamiliar,
   npcPrice,
   numericModifier,
@@ -263,6 +264,90 @@ function speculativeRes(
   return numericModifier("Generated:_spec", resModifierName(spec.key));
 }
 
+// ---------- why a speculation and its dress disagree ----------
+
+type Speculation = {
+  /** The exact maximizer expression that produced the figure. */
+  modifier: string;
+  /** Familiar it was speculated with (none = the familiar-free and switch flavors). */
+  familiar: Familiar;
+  /** Uncapped resistance the speculation reported. */
+  res: number;
+  /** The zone's resistance effects running at that moment, as "name +gain (turns)". */
+  effects: string[];
+};
+
+const speculations = new Map<string, Speculation>();
+const shortfallExplained = new Set<PearlKey>();
+
+/** Running effects that give this zone's resistance, as "name +gain (turns)". */
+function activeResEffectLines(spec: PearlSpec): string[] {
+  const resName = resModifierName(spec.key);
+  return Object.entries(myEffects())
+    .map(([name, turns]) => ({ name, turns, gain: numericModifier(Effect.get(name), resName) }))
+    .filter(({ gain }) => gain > 0)
+    .map(({ name, turns, gain }) => `${name} +${gain} (${turns})`);
+}
+
+function recordSpeculation(
+  spec: PearlSpec,
+  mode: LiverMode,
+  modifier: string,
+  familiar: Familiar,
+  res: number,
+): void {
+  speculations.set(`${spec.key}:${mode}`, {
+    modifier,
+    familiar,
+    res,
+    effects: activeResEffectLines(spec),
+  });
+}
+
+/**
+ * Say, once per zone, how the startup speculation and the real dress came to differ.
+ * Three things can open the gap and the output separates them: effects that ran at
+ * startup and have since lapsed (the two effect lists), an outfit the speculation chose
+ * that the dress did not build (its equip commands against what is worn), and state
+ * that moved under both (the same expression re-speculated now).
+ */
+export function explainResShortfall(spec: PearlSpec, dressedRes: number): void {
+  const startup = speculations.get(`${spec.key}:${liverMode()}`);
+  if (startup === undefined || dressedRes >= Math.min(startup.res, PEARL_RES_CAP)) return;
+  if (shortfallExplained.has(spec.key)) return;
+  shortfallExplained.add(spec.key);
+
+  const resName = resModifierName(spec.key);
+  const tag = "[pearlo/resdiag]";
+  const list = (lines: string[]) => (lines.length > 0 ? lines.join("; ") : "none");
+  print(`${tag} ${spec.key}: startup speculated ${startup.res}, dressed ${dressedRes}`);
+  print(`${tag} startup expression (familiar ${startup.familiar}): ${startup.modifier}`);
+  print(`${tag} res effects at startup: ${list(startup.effects)}`);
+  print(`${tag} res effects now: ${list(activeResEffectLines(spec))}`);
+  const worn = Slot.all()
+    .map((slot) => ({ slot, item: equippedItem(slot) }))
+    .filter(({ item }) => item !== $item.none)
+    .map(({ slot, item }) => {
+      const gain = numericModifier(item, resName);
+      return `${slot}=${item}${gain !== 0 ? ` (${gain > 0 ? "+" : ""}${gain})` : ""}`;
+    });
+  print(`${tag} worn (familiar ${myFamiliar()}): ${list(worn)}`);
+
+  // Re-ask the startup question against the present state. The equipment rows are the
+  // changes it would make to what is worn — the outfit the gate priced but the dress
+  // did not build.
+  const saved = myFamiliar();
+  try {
+    if (saved !== startup.familiar) useFamiliar(startup.familiar);
+    const boosts = maximize(startup.modifier, 0, 0, true, true);
+    print(`${tag} same expression now speculates ${numericModifier("Generated:_spec", resName)}`);
+    const changes = boosts.map((b) => b.command || b.display).filter((text) => text !== "");
+    print(`${tag} it would change: ${list(changes.slice(0, 30))}`);
+  } finally {
+    if (myFamiliar() !== saved) useFamiliar(saved);
+  }
+}
+
 /**
  * Highest progress-relevant resistance this configuration can reach.
  *
@@ -312,24 +397,23 @@ function speculativeResFloor(
 
     if (familiar === undefined) {
       useFamiliar($familiar.none);
-      const free = speculativeRes(
-        `${resObjective}${playerBreathing}${equips}`,
-        spec,
-        forceEquip,
-        playerFlags,
-      );
+      const freeModifier = `${resObjective}${playerBreathing}${equips}`;
+      const free = speculativeRes(freeModifier, spec, forceEquip, playerFlags);
       let best = free ?? 0;
+      recordSpeculation(spec, mode, freeModifier, $familiar.none, best);
 
       const switches = capped(best) < PEARL_RES_CAP ? resFamiliarSwitches(spec) : [];
       if (switches.length > 0) {
         const familiarBreathing = airByEffect ? ", underwater familiar" : ", sea";
-        const switched = speculativeRes(
-          `${resObjective}${familiarBreathing}${equips}, ${switches}`,
-          spec,
-          forceEquip,
-          [...playerFlags, "Underwater Familiar"],
-        );
-        if (switched !== undefined) best = Math.max(best, switched);
+        const switchModifier = `${resObjective}${familiarBreathing}${equips}, ${switches}`;
+        const switched = speculativeRes(switchModifier, spec, forceEquip, [
+          ...playerFlags,
+          "Underwater Familiar",
+        ]);
+        if (switched !== undefined && switched > best) {
+          best = switched;
+          recordSpeculation(spec, mode, switchModifier, $familiar.none, best);
+        }
       }
       return free === undefined && best === 0 ? 0 : capped(best);
     }
@@ -337,12 +421,14 @@ function speculativeResFloor(
     useFamiliar(familiar);
     const familiarNeedsGear = !familiarBreathesFree() && !familiar.underwater;
     const familiarBreathing = familiarNeedsGear ? ", underwater familiar" : "";
+    const pinnedModifier = `${resObjective}${playerBreathing}${familiarBreathing}${equips}`;
     const pinned = speculativeRes(
-      `${resObjective}${playerBreathing}${familiarBreathing}${equips}`,
+      pinnedModifier,
       spec,
       forceEquip,
       familiarNeedsGear ? [...playerFlags, "Underwater Familiar"] : playerFlags,
     );
+    recordSpeculation(spec, mode, pinnedModifier, familiar, pinned ?? 0);
     return pinned === undefined ? 0 : capped(pinned);
   } finally {
     useFamiliar(saved);
@@ -512,8 +598,18 @@ export function resStepWorthIt(
   gain: number,
   cost: number,
 ): boolean {
+  const live = liveCosting(spec);
+  if (live === undefined) return false;
+  const to = Math.min(fromRes + gain, PEARL_RES_CAP);
+  return live.cost(to, cost).profit > live.cost(fromRes, 0).profit;
+}
+
+/** costZone bound to the live state: this fight's liver mode, damage plan and Fishy. */
+function liveCosting(
+  spec: PearlSpec,
+): { remainingPct: number; cost: (res: number, potionCost: number) => ZoneCosting } | undefined {
   const remainingPct = 100 - get(spec.progress, 0);
-  if (remainingPct <= 0) return false;
+  if (remainingPct <= 0) return undefined;
   const wineglass = wineglassMode();
   const damage = damagePlan(spec.maxHp);
   const exposed = roundsExposed(
@@ -522,10 +618,46 @@ export function resStepWorthIt(
     parkaIsDisplaced(spec, liverMode()),
   );
   const budget = fishyBudget();
-  const to = Math.min(fromRes + gain, PEARL_RES_CAP);
-  const without = costZone(spec, wineglass, exposed, damage, fromRes, 0, remainingPct, budget);
-  const withStep = costZone(spec, wineglass, exposed, damage, to, cost, remainingPct, budget);
-  return withStep.profit > without.profit;
+  return {
+    remainingPct,
+    cost: (res, potionCost) =>
+      costZone(spec, wineglass, exposed, damage, res, potionCost, remainingPct, budget),
+  };
+}
+
+/**
+ * The potion plan that pays best from the resistance actually dressed, chosen by the
+ * same cost model as the gate's. The gate plans against a speculative outfit; when that
+ * speculation says gear alone caps, its plan is empty, and a dress that lands short
+ * would otherwise fight the whole zone under the cap with the potions unspent.
+ *
+ * Effects already running are inside `fromRes`, so their potions are left out: another
+ * copy adds turns, not resistance, and the pass after one lapses plans its re-up.
+ * Copies an unfarmed zone's gate plan counted on are not held back — that zone re-plans
+ * the same way when its turn comes.
+ */
+export function liveResPlan(spec: PearlSpec, fromRes: number): ResPotionPlan {
+  let best: ResPotionPlan = { res: fromRes, cost: 0, use: [] };
+  const live = liveCosting(spec);
+  if (live === undefined || fromRes >= PEARL_RES_CAP) return best;
+  const turnsAt = (res: number) => live.cost(res, 0).turns;
+  const { lasting, expiring } = activeResEffects(spec, turnsAt(fromRes));
+  let bestProfit = live.cost(fromRes, 0).profit;
+  for (const candidate of candidateResPlans(
+    spec,
+    fromRes,
+    live.remainingPct,
+    new Map(),
+    [...lasting, ...expiring],
+    turnsAt,
+  )) {
+    const profit = live.cost(candidate.res, candidate.cost).profit;
+    if (profit > bestProfit) {
+      bestProfit = profit;
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 // ---------- per-zone economics ----------
