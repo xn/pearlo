@@ -129,6 +129,14 @@ only when it pays for itself; that cost is charged to the zone's profit estimate
 free resistance (buffs, then the familiar switch) is always taken first. `potionprice=N`
 caps what it will pay per potion.
 
+The potion plan is priced at startup from a predicted outfit. If the outfit actually
+worn lands below that prediction, pearlo plans again from the resistance it measures
+before each fight, by the same rule, so owned potions are no longer left unspent when
+the prediction was too high. When that happens it also prints a one-time
+`[pearlo/resdiag]` block for the zone: the predicted and worn resistance, the resistance
+effects running then and now, what is worn, and the changes the startup maximizer
+expression would make. Include that block when reporting a zone that fights under the cap.
+
 The familiar switch offers the maximizer whichever of these you own: Cooler Yeti (cold
 zone), Exotic Parrot, Mu, Left-Hand Man, Disembodied Hand, and the five Crimbo 2026
 sinner Souls. A Soul is offered only in zones where KoLmafia reports it gives that

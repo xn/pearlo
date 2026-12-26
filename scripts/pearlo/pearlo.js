@@ -27140,6 +27140,8 @@ function coverageTurns(spec, turnsFor) {
 
 /** Converts a fight count to adventures, on the profit model's own arithmetic. */
 
+/** The profit model's best potion plan from a measured resistance; supplied by pearls.ts. */
+
 /** Copies lasting `duration` turns each that the pearl still needs to finish its run. */
 function copiesWanted(spec, duration, count, ratePct, turnsFor) {
   return Math.min(count, Math.ceil(coverageTurns(spec, turnsFor, ratePct) / duration));
@@ -27274,14 +27276,24 @@ function executeResPlan(spec, plan, startRes, worthIt, turnsFor) {
 }
 
 /**
- * Spend the zone's approved resistance plan. Runs after the skill buffs and the
- * familiar escalation, so meat only ever covers the tier free resistance did not reach.
+ * Spend the zone's approved resistance plan, then a live re-plan for whatever tier the
+ * real dress still misses. Runs after the skill buffs and the familiar escalation, so
+ * meat only ever covers the tier free resistance did not reach.
  * Anything that expires mid-pearl is re-upped by the next pre-fight pass.
  */
-function topUpRes(spec, plan, worthIt, turnsFor) {
+function topUpRes(spec, plan, worthIt, turnsFor, replan) {
   var resName = resModifierName(spec.key);
   var startRes = require$$0.numericModifier(resName);
   if (startRes < PEARL_RES_CAP) executeResPlan(spec, plan, startRes, worthIt, turnsFor);
+
+  // The gate's plan was sized against a speculative outfit. Where the real dress is
+  // still short once that plan is spent — most often because the speculation said gear
+  // alone caps, so the plan is empty — plan again from the resistance actually worn.
+  var afterPlan = require$$0.numericModifier(resName);
+  if (afterPlan < PEARL_RES_CAP && replan !== undefined) {
+    var live = replan(afterPlan);
+    if (live.use.length > 0) executeResPlan(spec, live, afterPlan, worthIt, turnsFor);
+  }
   if (require$$0.numericModifier(resName) < PEARL_RES_CAP) tryMomBuff(spec);
 
   // The profit gate approved this zone at plan.res. Checked after Mom, which can still
@@ -27964,6 +27976,90 @@ function speculativeRes(modifier, spec, forceEquip, flags) {
   return require$$0.numericModifier("Generated:_spec", resModifierName(spec.key));
 }
 
+// ---------- why a speculation and its dress disagree ----------
+
+var speculations = new Map();
+var shortfallExplained = new Set();
+
+/** Running effects that give this zone's resistance, as "name +gain (turns)". */
+function activeResEffectLines(spec) {
+  var resName = resModifierName(spec.key);
+  return Object.entries(require$$0.myEffects()).map(_ref => {
+    var _ref2 = _slicedToArray(_ref, 2),
+      name = _ref2[0],
+      turns = _ref2[1];
+    return {
+      name,
+      turns,
+      gain: require$$0.numericModifier(require$$0.Effect.get(name), resName)
+    };
+  }).filter(_ref3 => {
+    var gain = _ref3.gain;
+    return gain > 0;
+  }).map(_ref4 => {
+    var name = _ref4.name,
+      turns = _ref4.turns,
+      gain = _ref4.gain;
+    return "".concat(name, " +").concat(gain, " (").concat(turns, ")");
+  });
+}
+function recordSpeculation(spec, mode, modifier, familiar, res) {
+  speculations.set("".concat(spec.key, ":").concat(mode), {
+    modifier,
+    familiar,
+    res,
+    effects: activeResEffectLines(spec)
+  });
+}
+
+/**
+ * Say, once per zone, how the startup speculation and the real dress came to differ.
+ * Three things can open the gap and the output separates them: effects that ran at
+ * startup and have since lapsed (the two effect lists), an outfit the speculation chose
+ * that the dress did not build (its equip commands against what is worn), and state
+ * that moved under both (the same expression re-speculated now).
+ */
+function explainResShortfall(spec, dressedRes) {
+  var startup = speculations.get("".concat(spec.key, ":").concat(liverMode()));
+  if (startup === undefined || dressedRes >= Math.min(startup.res, PEARL_RES_CAP)) return;
+  if (shortfallExplained.has(spec.key)) return;
+  shortfallExplained.add(spec.key);
+  var resName = resModifierName(spec.key);
+  var tag = "[pearlo/resdiag]";
+  var list = lines => lines.length > 0 ? lines.join("; ") : "none";
+  require$$0.print("".concat(tag, " ").concat(spec.key, ": startup speculated ").concat(startup.res, ", dressed ").concat(dressedRes));
+  require$$0.print("".concat(tag, " startup expression (familiar ").concat(startup.familiar, "): ").concat(startup.modifier));
+  require$$0.print("".concat(tag, " res effects at startup: ").concat(list(startup.effects)));
+  require$$0.print("".concat(tag, " res effects now: ").concat(list(activeResEffectLines(spec))));
+  var worn = require$$0.Slot.all().map(slot => ({
+    slot,
+    item: require$$0.equippedItem(slot)
+  })).filter(_ref5 => {
+    var item = _ref5.item;
+    return item !== $item.none;
+  }).map(_ref6 => {
+    var slot = _ref6.slot,
+      item = _ref6.item;
+    var gain = require$$0.numericModifier(item, resName);
+    return "".concat(slot, "=").concat(item).concat(gain !== 0 ? " (".concat(gain > 0 ? "+" : "").concat(gain, ")") : "");
+  });
+  require$$0.print("".concat(tag, " worn (familiar ").concat(require$$0.myFamiliar(), "): ").concat(list(worn)));
+
+  // Re-ask the startup question against the present state. The equipment rows are the
+  // changes it would make to what is worn — the outfit the gate priced but the dress
+  // did not build.
+  var saved = require$$0.myFamiliar();
+  try {
+    if (saved !== startup.familiar) require$$0.useFamiliar(startup.familiar);
+    var boosts = require$$0.maximize(startup.modifier, 0, 0, true, true);
+    require$$0.print("".concat(tag, " same expression now speculates ").concat(require$$0.numericModifier("Generated:_spec", resName)));
+    var changes = boosts.map(b => b.command || b.display).filter(text => text !== "");
+    require$$0.print("".concat(tag, " it would change: ").concat(list(changes.slice(0, 30))));
+  } finally {
+    if (require$$0.myFamiliar() !== saved) require$$0.useFamiliar(saved);
+  }
+}
+
 /**
  * Highest progress-relevant resistance this configuration can reach.
  *
@@ -28002,20 +28098,28 @@ function speculativeResFloor(spec, forceEquip, mode, familiar) {
     var capped = res => Math.min(res, PEARL_RES_CAP);
     if (familiar === undefined) {
       require$$0.useFamiliar($familiar.none);
-      var free = speculativeRes("".concat(resObjective).concat(playerBreathing).concat(equips), spec, forceEquip, playerFlags);
+      var freeModifier = "".concat(resObjective).concat(playerBreathing).concat(equips);
+      var free = speculativeRes(freeModifier, spec, forceEquip, playerFlags);
       var best = free ?? 0;
+      recordSpeculation(spec, mode, freeModifier, $familiar.none, best);
       var switches = capped(best) < PEARL_RES_CAP ? resFamiliarSwitches(spec) : [];
       if (switches.length > 0) {
         var _familiarBreathing = airByEffect ? ", underwater familiar" : ", sea";
-        var switched = speculativeRes("".concat(resObjective).concat(_familiarBreathing).concat(equips, ", ").concat(switches), spec, forceEquip, [].concat(playerFlags, ["Underwater Familiar"]));
-        if (switched !== undefined) best = Math.max(best, switched);
+        var switchModifier = "".concat(resObjective).concat(_familiarBreathing).concat(equips, ", ").concat(switches);
+        var switched = speculativeRes(switchModifier, spec, forceEquip, [].concat(playerFlags, ["Underwater Familiar"]));
+        if (switched !== undefined && switched > best) {
+          best = switched;
+          recordSpeculation(spec, mode, switchModifier, $familiar.none, best);
+        }
       }
       return free === undefined && best === 0 ? 0 : capped(best);
     }
     require$$0.useFamiliar(familiar);
     var familiarNeedsGear = !familiarBreathesFree() && !familiar.underwater;
     var familiarBreathing = familiarNeedsGear ? ", underwater familiar" : "";
-    var pinned = speculativeRes("".concat(resObjective).concat(playerBreathing).concat(familiarBreathing).concat(equips), spec, forceEquip, familiarNeedsGear ? [].concat(playerFlags, ["Underwater Familiar"]) : playerFlags);
+    var pinnedModifier = "".concat(resObjective).concat(playerBreathing).concat(familiarBreathing).concat(equips);
+    var pinned = speculativeRes(pinnedModifier, spec, forceEquip, familiarNeedsGear ? [].concat(playerFlags, ["Underwater Familiar"]) : playerFlags);
+    recordSpeculation(spec, mode, pinnedModifier, familiar, pinned ?? 0);
     return pinned === undefined ? 0 : capped(pinned);
   } finally {
     require$$0.useFamiliar(saved);
@@ -28179,16 +28283,67 @@ function candidateResPlans(spec, startRes, remainingPct, reserved) {
  * When they differ, live is the better figure and no meat is spent on the stale one.
  */
 function resStepWorthIt(spec, fromRes, gain, cost) {
+  var live = liveCosting(spec);
+  if (live === undefined) return false;
+  var to = Math.min(fromRes + gain, PEARL_RES_CAP);
+  return live.cost(to, cost).profit > live.cost(fromRes, 0).profit;
+}
+
+/** costZone bound to the live state: this fight's liver mode, damage plan and Fishy. */
+function liveCosting(spec) {
   var remainingPct = 100 - get$2(spec.progress, 0);
-  if (remainingPct <= 0) return false;
+  if (remainingPct <= 0) return undefined;
   var wineglass = wineglassMode();
   var damage = damagePlan(spec.maxHp);
   var exposed = roundsExposed(wineglass ? 1 : damage.casts, wineglass, parkaIsDisplaced(spec, liverMode()));
   var budget = fishyBudget();
-  var to = Math.min(fromRes + gain, PEARL_RES_CAP);
-  var without = costZone(spec, wineglass, exposed, damage, fromRes, 0, remainingPct, budget);
-  var withStep = costZone(spec, wineglass, exposed, damage, to, cost, remainingPct, budget);
-  return withStep.profit > without.profit;
+  return {
+    remainingPct,
+    cost: (res, potionCost) => costZone(spec, wineglass, exposed, damage, res, potionCost, remainingPct, budget)
+  };
+}
+
+/**
+ * The potion plan that pays best from the resistance actually dressed, chosen by the
+ * same cost model as the gate's. The gate plans against a speculative outfit; when that
+ * speculation says gear alone caps, its plan is empty, and a dress that lands short
+ * would otherwise fight the whole zone under the cap with the potions unspent.
+ *
+ * Effects already running are inside `fromRes`, so their potions are left out: another
+ * copy adds turns, not resistance, and the pass after one lapses plans its re-up.
+ * Copies an unfarmed zone's gate plan counted on are not held back — that zone re-plans
+ * the same way when its turn comes.
+ */
+function liveResPlan(spec, fromRes) {
+  var best = {
+    res: fromRes,
+    cost: 0,
+    use: []
+  };
+  var live = liveCosting(spec);
+  if (live === undefined || fromRes >= PEARL_RES_CAP) return best;
+  var turnsAt = res => live.cost(res, 0).turns;
+  var _activeResEffects = activeResEffects(spec, turnsAt(fromRes)),
+    lasting = _activeResEffects.lasting,
+    expiring = _activeResEffects.expiring;
+  var bestProfit = live.cost(fromRes, 0).profit;
+  var _iterator3 = _createForOfIteratorHelper(candidateResPlans(spec, fromRes, live.remainingPct, new Map(), [].concat(_toConsumableArray(lasting), _toConsumableArray(expiring)), turnsAt)),
+    _step3;
+  try {
+    for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
+      var candidate = _step3.value;
+      var profit = live.cost(candidate.res, candidate.cost).profit;
+      if (profit > bestProfit) {
+        bestProfit = profit;
+        best = candidate;
+      }
+    }
+  } catch (err) {
+    _iterator3.e(err);
+  } finally {
+    _iterator3.f();
+  }
+  return best;
 }
 
 // ---------- per-zone economics ----------
@@ -28201,21 +28356,21 @@ function resStepWorthIt(spec, fromRes, gain, cost) {
 function activeResEffects(spec, zoneTurns) {
   var lasting = [];
   var expiring = [];
-  var _iterator3 = _createForOfIteratorHelper(new Set(resItems(spec.key).map(it => {
+  var _iterator4 = _createForOfIteratorHelper(new Set(resItems(spec.key).map(it => {
       var _potionEffect;
       return (_potionEffect = potionEffect(it, resModifierName(spec.key))) === null || _potionEffect === void 0 ? void 0 : _potionEffect.effect;
     }))),
-    _step3;
+    _step4;
   try {
-    for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
-      var ef = _step3.value;
+    for (_iterator4.s(); !(_step4 = _iterator4.n()).done;) {
+      var ef = _step4.value;
       if (ef === undefined || !have$1c(ef)) continue;
       (require$$0.haveEffect(ef) >= zoneTurns ? lasting : expiring).push(ef);
     }
   } catch (err) {
-    _iterator3.e(err);
+    _iterator4.e(err);
   } finally {
-    _iterator3.f();
+    _iterator4.f();
   }
   return {
     lasting,
@@ -28320,9 +28475,9 @@ function evaluateZone(spec, mode, budget) {
   var resName = resModifierName(spec.key);
   var gearTurns = turnsAt(rawGearRes);
   var carried = budget.carried.filter(c => c.turnsLeft >= gearTurns);
-  var _activeResEffects = activeResEffects(spec, gearTurns),
-    lasting = _activeResEffects.lasting,
-    expiring = _activeResEffects.expiring;
+  var _activeResEffects2 = activeResEffects(spec, gearTurns),
+    lasting = _activeResEffects2.lasting,
+    expiring = _activeResEffects2.expiring;
   // Each effect counts once. One that is running now is already inside rawGearRes, so
   // only a carried stack for an effect we do NOT have adds resistance; and an expiring
   // one is only discounted when no carried stack covers the rest of the zone.
@@ -28343,11 +28498,11 @@ function evaluateZone(spec, mode, budget) {
     cost: 0,
     use: []
   };
-  var _iterator4 = _createForOfIteratorHelper(candidates),
-    _step4;
+  var _iterator5 = _createForOfIteratorHelper(candidates),
+    _step5;
   try {
-    for (_iterator4.s(); !(_step4 = _iterator4.n()).done;) {
-      var candidate = _step4.value;
+    for (_iterator5.s(); !(_step5 = _iterator5.n()).done;) {
+      var candidate = _step5.value;
       var priced = costZone(spec, wineglass, exposed, damage, candidate.res, candidate.cost, remainingPct, budget);
       if (priced.profit > costed.profit) {
         costed = priced;
@@ -28359,9 +28514,9 @@ function evaluateZone(spec, mode, budget) {
     // — or already won, which resets its progress preference to 0 and so prices as a full
     // farm — would otherwise charge its Fishy and its potions to the zones priced after it.
   } catch (err) {
-    _iterator4.e(err);
+    _iterator5.e(err);
   } finally {
-    _iterator4.f();
+    _iterator5.f();
   }
   var willFarm = !get$2(spec.obtained) && (costed.profit >= 0 || args.major.force);
   if (willFarm) {
@@ -28373,13 +28528,13 @@ function evaluateZone(spec, mode, budget) {
       effect: c.effect,
       turnsLeft: c.turnsLeft - costed.turns
     })).filter(c => c.turnsLeft > 0);
-    var _iterator5 = _createForOfIteratorHelper(potionPlan.use),
-      _step5;
+    var _iterator6 = _createForOfIteratorHelper(potionPlan.use),
+      _step6;
     try {
       var _loop2 = function _loop2() {
-        var _step5$value = _step5.value,
-          item = _step5$value.item,
-          count = _step5$value.count;
+        var _step6$value = _step6.value,
+          item = _step6$value.item,
+          count = _step6$value.count;
         budget.reserved.set(item, (budget.reserved.get(item) ?? 0) + count);
         // Whatever this zone does not drink through is available to the zones after it.
         // One entry per effect: a re-up of a still-running stack extends it — KoL merges
@@ -28396,13 +28551,13 @@ function evaluateZone(spec, mode, budget) {
           });
         }
       };
-      for (_iterator5.s(); !(_step5 = _iterator5.n()).done;) {
+      for (_iterator6.s(); !(_step6 = _iterator6.n()).done;) {
         if (_loop2()) continue;
       }
     } catch (err) {
-      _iterator5.e(err);
+      _iterator6.e(err);
     } finally {
-      _iterator5.f();
+      _iterator6.f();
     }
   }
   var res = potionPlan.res;
@@ -28473,20 +28628,20 @@ function candidateLiverModes() {
 function scoreLiverMode(selected, mode) {
   var budget = fishyBudget();
   var total = 0;
-  var _iterator6 = _createForOfIteratorHelper(selected),
-    _step6;
+  var _iterator7 = _createForOfIteratorHelper(selected),
+    _step7;
   try {
-    for (_iterator6.s(); !(_step6 = _iterator6.n()).done;) {
-      var spec = _step6.value;
+    for (_iterator7.s(); !(_step7 = _iterator7.n()).done;) {
+      var spec = _step7.value;
       // Only what will actually be farmed counts: a zone already won today prices as a
       // full farm it will never run, and a force-farmed loss is still a loss.
       var verdict = evaluateZone(spec, mode, budget);
       total += verdict.willFarm ? verdict.profit : 0;
     }
   } catch (err) {
-    _iterator6.e(err);
+    _iterator7.e(err);
   } finally {
-    _iterator6.f();
+    _iterator7.f();
   }
   return total;
 }
@@ -28531,28 +28686,28 @@ function primeZoneVerdicts(selected) {
   verdictCache.clear();
   var mode = liverMode();
   var budget = fishyBudget();
-  var _iterator7 = _createForOfIteratorHelper(selected),
-    _step7;
+  var _iterator8 = _createForOfIteratorHelper(selected),
+    _step8;
   try {
-    for (_iterator7.s(); !(_step7 = _iterator7.n()).done;) {
-      var spec = _step7.value;
+    for (_iterator8.s(); !(_step8 = _iterator8.n()).done;) {
+      var spec = _step8.value;
       verdictCache.set(spec.key, evaluateZone(spec, mode, budget));
     }
   } catch (err) {
-    _iterator7.e(err);
+    _iterator8.e(err);
   } finally {
-    _iterator7.f();
+    _iterator8.f();
   }
 }
 function printProfitReport(selected) {
   var fmt = n => Math.round(n).toLocaleString();
   require$$0.print("pearlo profit (VOA ".concat(fmt(args.major.voa), ", liver mode ").concat(liverMode(), "):"), "blue");
   require$$0.print(" unblemished pearl value: ".concat(fmt(pearlValue()), " meat"));
-  var _iterator8 = _createForOfIteratorHelper(selected),
-    _step8;
+  var _iterator9 = _createForOfIteratorHelper(selected),
+    _step9;
   try {
-    for (_iterator8.s(); !(_step8 = _iterator8.n()).done;) {
-      var spec = _step8.value;
+    for (_iterator9.s(); !(_step9 = _iterator9.n()).done;) {
+      var spec = _step9.value;
       var v = zoneVerdict(spec);
       require$$0.print(" --- ".concat(spec.key, " (").concat(spec.loc, ") ---"), "blue");
       for (var _i = 0, _overrideReportLines = overrideReportLines(spec); _i < _overrideReportLines.length; _i++) {
@@ -28570,9 +28725,9 @@ function printProfitReport(selected) {
       require$$0.print("  expected profit: ".concat(fmt(v.profit), " meat \u2014 ").concat(verdict).concat(obtained), v.go ? "blue" : "red");
     }
   } catch (err) {
-    _iterator8.e(err);
+    _iterator9.e(err);
   } finally {
-    _iterator8.f();
+    _iterator9.f();
   }
 }
 
@@ -29024,7 +29179,10 @@ function pearlTask(spec) {
       // counted and we only ever buy the tier none of it reached.
       // The gate chose and priced this plan; the executor re-asks that same model
       // whether it still pays from the resistance actually dressed.
-      topUpRes(spec, zoneVerdict(spec).potionPlan, worthItFor(spec), turnsForFights);
+      // Before the potions, so the report shows the dress the gate mispredicted rather
+      // than the one a potion has since repaired.
+      explainResShortfall(spec, require$$0.numericModifier(resModifierName(spec.key)));
+      topUpRes(spec, zoneVerdict(spec).potionPlan, worthItFor(spec), turnsForFights, from => liveResPlan(spec, from));
       // Everything that can raise resistance has now run, so this is the first honest
       // reading of what the zone will actually fight at.
       var finalRes = require$$0.numericModifier(resModifierName(spec.key));
