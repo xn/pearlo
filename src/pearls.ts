@@ -41,7 +41,14 @@ import {
   weaponAttackPlan,
   wineglassAccessible,
 } from "./combat";
-import { primeZoneVerdicts, resStepWorthIt, turnsForFights, zoneVerdict } from "./economics";
+import {
+  explainResShortfall,
+  liveResPlan,
+  primeZoneVerdicts,
+  resStepWorthIt,
+  turnsForFights,
+  zoneVerdict,
+} from "./economics";
 import { resFamiliarSwitches } from "./familiar";
 import {
   acquireLucky,
@@ -454,7 +461,12 @@ function pearlTask(spec: PearlSpec): Task {
       // counted and we only ever buy the tier none of it reached.
       // The gate chose and priced this plan; the executor re-asks that same model
       // whether it still pays from the resistance actually dressed.
-      topUpRes(spec, zoneVerdict(spec).potionPlan, worthItFor(spec), turnsForFights);
+      // Before the potions, so the report shows the dress the gate mispredicted rather
+      // than the one a potion has since repaired.
+      explainResShortfall(spec, numericModifier(resModifierName(spec.key)));
+      topUpRes(spec, zoneVerdict(spec).potionPlan, worthItFor(spec), turnsForFights, (from) =>
+        liveResPlan(spec, from),
+      );
       // Everything that can raise resistance has now run, so this is the first honest
       // reading of what the zone will actually fight at.
       const finalRes = numericModifier(resModifierName(spec.key));

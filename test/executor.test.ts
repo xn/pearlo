@@ -48,7 +48,10 @@ function wire(g: Game): Wired {
     g,
     spec,
     worthIt,
-    run: (plan) => g.mood.topUpRes(spec, plan, worthIt, g.economics.turnsForFights),
+    run: (plan) =>
+      g.mood.topUpRes(spec, plan, worthIt, g.economics.turnsForFights, (from) =>
+        g.economics.liveResPlan(spec, from),
+      ),
   };
 }
 
